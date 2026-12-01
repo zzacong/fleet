@@ -231,9 +231,10 @@ func projectOpenCodePolicies(root *jsonc.Object, writes []SkillWrite, read ReadR
 	return nil
 }
 
-// openCodePolicyDeny renders fleet's policy deny compactly.
+// openCodePolicyDeny renders fleet's policy deny, padded inside the braces to
+// match the hand-written style in opencode.jsonc.
 func openCodePolicyDeny(name string) string {
-	return fmt.Sprintf(`{"action": "skill.use", "resource": %s, "effect": "deny"}`, jsonc.Quote(name))
+	return fmt.Sprintf(`{ "action": "skill.use", "resource": %s, "effect": "deny" }`, jsonc.Quote(name))
 }
 
 // openCodePolicyDenyList renders a whole policies array compactly.

@@ -55,7 +55,7 @@ func TestOpenCodeProjectAppendsPolicyDeny(t *testing.T) {
 				"git-*": "deny",
 			},
 		},
-		"policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}],
+		"policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }],
 	}`
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -79,7 +79,7 @@ func TestOpenCodeProjectPolicyDenyBeatsLegacyAllow(t *testing.T) {
 	// lifts another policy deny), so it stays; the appended policy deny is
 	// what turns the skill off.
 	fixture := `{"permission": {"skill": {"tdd": "allow", "git-*": "deny"}}}`
-	want := `{"permission": {"skill": {"tdd": "allow", "git-*": "deny"}}, "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"permission": {"skill": {"tdd": "allow", "git-*": "deny"}}, "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -95,7 +95,7 @@ func TestOpenCodeProjectKeepsLegacyShorthandAsk(t *testing.T) {
 	// ask cannot be expressed in policies, so the shorthand stays and the
 	// hard deny lands in policies.
 	fixture := `{"permission": {"skill": "ask"}}`
-	want := `{"permission": {"skill": "ask"}, "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"permission": {"skill": "ask"}, "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -108,7 +108,7 @@ func TestOpenCodeProjectKeepsLegacyShorthandAsk(t *testing.T) {
 }
 
 func TestOpenCodeProjectCreatesMissingFile(t *testing.T) {
-	want := `{"policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}` + "\n"
+	want := `{"policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}` + "\n"
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), "",
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -123,7 +123,7 @@ func TestOpenCodeProjectCreatesMissingFile(t *testing.T) {
 func TestOpenCodeProjectMarkerFreeFileWritesPolicies(t *testing.T) {
 	// Policies is a top-level key independent of the legacy dialect markers.
 	fixture := `{"model": "gpt-5"}`
-	want := `{"model": "gpt-5", "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"model": "gpt-5", "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 
 	_, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -136,7 +136,7 @@ func TestOpenCodeProjectSkillsObjectOnlyStillWritesPolicies(t *testing.T) {
 	// The legacy skills object shape does not matter: policies is written
 	// at the top level regardless of which dialect markers the file has.
 	fixture := `{"skills": {"paths": ["./team-skills"], "urls": []}}`
-	want := `{"skills": {"paths": ["./team-skills"], "urls": []}, "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"skills": {"paths": ["./team-skills"], "urls": []}, "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -166,7 +166,7 @@ func TestOpenCodeProjectKeepsPermissionsAndAppendsPolicyDeny(t *testing.T) {
     { "action": "skill", "resource": "*", "effect": "allow" },
     { "action": "bash", "resource": "rm -rf *", "effect": "deny" },
   ],
-  "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}],
+  "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }],
 }`
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
@@ -243,7 +243,7 @@ func TestOpenCodeProjectMigratesLegacyDenyToPolicyQuietly(t *testing.T) {
 	// moves it into policies so it becomes a hard deny, without reporting a
 	// state flip.
 	fixture := `{"permissions": [{"action": "skill", "resource": "tdd", "effect": "deny"}]}`
-	want := `{"permissions": [], "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"permissions": [], "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
 	if got != want {
@@ -258,7 +258,7 @@ func TestOpenCodeProjectPreservesToolPolicyAndFlagsForeignSkillPolicy(t *testing
 	// A tool.use shell rule is not a skill rule: it stays exactly as
 	// written. A foreign skill.use deny for an untracked name is flagged.
 	fixture := `{"policies": [{"action": "tool.use", "resource": "shell:brew install *", "effect": "deny"}, {"action": "skill.use", "resource": "manual-skill", "effect": "deny"}]}`
-	want := `{"policies": [{"action": "tool.use", "resource": "shell:brew install *", "effect": "deny"}, {"action": "skill.use", "resource": "manual-skill", "effect": "deny"}, {"action": "skill.use", "resource": "tdd", "effect": "deny"}]}`
+	want := `{"policies": [{"action": "tool.use", "resource": "shell:brew install *", "effect": "deny"}, {"action": "skill.use", "resource": "manual-skill", "effect": "deny"}, { "action": "skill.use", "resource": "tdd", "effect": "deny" }]}`
 
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
@@ -291,7 +291,7 @@ func TestOpenCodeProjectManualEditDriftIsFlaggedNotTouched(t *testing.T) {
       "manual-skill": "deny",
     },
   },
-  "policies": [{"action": "skill.use", "resource": "tdd", "effect": "deny"}],
+  "policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }],
 }`
 	rep, got := runOpenCodeProject(t, filepath.Join(t.TempDir(), "home"), fixture,
 		[]SkillWrite{{Name: "tdd", State: StateOff}})
