@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.7](https://github.com/zzacong/fleet/compare/v0.3.6...v0.3.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* **cli:** write OpenCode skill denies as hard-deny policies ([#103](https://github.com/zzacong/fleet/issues/103)) ([61aa37b](https://github.com/zzacong/fleet/commit/61aa37b176f78ca821366d5c432b048881bdff98))
+
 ## [0.3.6](https://github.com/zzacong/fleet/compare/v0.3.5...v0.3.6) (2026-11-02)
 
 
