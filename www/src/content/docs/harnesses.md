@@ -9,14 +9,14 @@ Fleet targets six harnesses. Each section states exactly which files fleet touch
 
 ## Overview
 
-| Harness     | Detected by          | Config fleet writes                 | Canonical-store disable mechanism                    | Custom skills reach it via                    | Custom toggle    |
-| ----------- | -------------------- | ----------------------------------- | ---------------------------------------------------- | --------------------------------------------- | ---------------- |
-| OpenCode    | `~/.config/opencode` | `~/.config/opencode/opencode.jsonc` | deny rule (`permission.skill` V1 / `permissions` V2) | managed link into `~/.config/opencode/skills` | managed link     |
-| Pi          | `~/.pi`              | `~/.pi/agent/settings.json`         | force-exclude entry in the `skills` array            | managed link into `~/.pi/agent/skills`        | managed link     |
-| Codex       | `~/.codex`           | `~/.codex/config.toml`              | `[[skills.config]]` with `enabled = false`           | managed link into `~/.codex/skills`           | managed link     |
-| Claude Code | `~/.claude`          | `~/.claude/settings.json`           | `skillOverrides: {"<name>": "off"}`                  | managed link into `~/.claude/skills`          | `skillOverrides` |
-| Cursor      | `~/.cursor`          | none                                | none (no-op)                                         | managed link into `~/.cursor/skills`          | managed link     |
-| IBM Bob     | `~/.bob`             | none                                | none (no-op)                                         | managed link into `~/.bob/skills`             | managed link     |
+| Harness     | Detected by          | Config fleet writes                 | Canonical-store disable mechanism          | Custom skills reach it via                    | Custom toggle    |
+| ----------- | -------------------- | ----------------------------------- | ------------------------------------------ | --------------------------------------------- | ---------------- |
+| OpenCode    | `~/.config/opencode` | `~/.config/opencode/opencode.jsonc` | `skill.use` hard-deny policy               | managed link into `~/.config/opencode/skills` | managed link     |
+| Pi          | `~/.pi`              | `~/.pi/agent/settings.json`         | force-exclude entry in the `skills` array  | managed link into `~/.pi/agent/skills`        | managed link     |
+| Codex       | `~/.codex`           | `~/.codex/config.toml`              | `[[skills.config]]` with `enabled = false` | managed link into `~/.codex/skills`           | managed link     |
+| Claude Code | `~/.claude`          | `~/.claude/settings.json`           | `skillOverrides: {"<name>": "off"}`        | managed link into `~/.claude/skills`          | `skillOverrides` |
+| Cursor      | `~/.cursor`          | none                                | none (no-op)                               | managed link into `~/.cursor/skills`          | managed link     |
+| IBM Bob     | `~/.bob`             | none                                | none (no-op)                               | managed link into `~/.bob/skills`             | managed link     |
 
 A harness counts as installed when its config directory exists — the same probe the `skills` CLI uses. Commands act only on managed harnesses: installed ones you have not hidden with `fleet harness hide`. `fleet harness ls` shows all six with their installed state, hidden mark, config directory, and whether fleet can write a per-skill off switch into their config.
 
@@ -35,36 +35,23 @@ The custom toggle column is the source-aware rule. On OpenCode, Codex, Pi, Curso
 
 **File:** `~/.config/opencode/opencode.jsonc` (JSONC — comments allowed).
 
-One file, two config dialects:
-
-- **V1**: `permission.skill` — a string shorthand or a pattern → effect map — plus `skills: { "paths": [...], "urls": [...] }`
-- **V2 beta**: `permissions` — an array of `{action, resource, effect}` rules — plus `skills: ["<path>", ...]`
-
-Semantics are identical: the last matching rule wins, and `deny` hides the skill from the catalog and rejects the tool call (`ask` and `allow` leave it on).
-
-**What a canonical-store disable writes.** Fleet detects the dialect already present in the file and writes that one:
+**What a canonical-store disable writes.** A hard-deny statement in the top-level `policies` array:
 
 ```jsonc
-// V1: exact-name deny appended last, so "last matching rule wins" resolves to it
-"permission": { "skill": { "git-helper": "ask", "tdd": "deny" } }
+"policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }]
 ```
 
-```jsonc
-// V2: one rule appended to the array
-"permissions": [{ "action": "skill", "resource": "tdd", "effect": "deny" }]
-```
+Policies are binary (`allow` / `deny`), never prompt, and only tighten what permissions allow. A matching deny hides the skill from the catalog and rejects the tool call even over an `ask` or a saved "Allow always". When several statements match, the last one wins, so fleet appends its deny last. `tool.use` policies, such as `shell:git push *`, are left alone: fleet only manages skills.
 
-A string shorthand is converted to a map that keeps its meaning; a missing `permission`/`permissions` subtree is created fresh.
+**Legacy shapes migrate on write.** Older configs disable skills through V1 `permission.skill` (a string shorthand or a pattern → effect map) or V2 `permissions` rules (`{action, resource, effect}`). Fleet still reads both, so an unmigrated file reports its real state. When fleet next writes a skill, it moves that skill's exact legacy deny into `policies`; the state does not change, but the deny becomes hard. Entries policies cannot express stay where they are — `ask`, an `allow`, a pattern or blanket deny, and rules for tools other than skills — because a policy `allow` only lifts another policy `deny` and never grants access. Legacy denies outside fleet's write set are flagged and left alone.
 
-**Dialect detection.** A `permissions` array or any `skills` key marks V2; a `permission` object marks V1; otherwise the file is treated as V1. The asymmetry is deliberate: V2 auto-migrates V1 keys (verified live, mixed files included), while V1 silently drops V2-only keys — so V1 is the safe default for files without V2 markers. A file whose only marker is the V1-shaped `skills: {paths, urls}` object is correctly not read as V1, because V2's decoder silently skips that shape.
+**Enable** removes fleet's exact `skill.use` deny and any legacy exact deny for the skill. Pattern rules and blanket denies that still disable it are flagged and left alone.
 
-**Enable** removes only fleet's own entries: exact-name keys in V1, and in V2 only rules that exactly match fleet's three-key shape. Pattern rules and blanket denies that still disable the skill are flagged and left alone.
+**Custom skills** get a managed link in `~/.config/opencode/skills` pointing inside the adopt destination. OpenCode links skills and scans the canonical store natively, so that link is the custom's toggle: `off` removes it and `on` recreates it, and no policy is written for a custom. A canonical-store skill has no link and keeps the policy lever above.
 
-**Custom skills** get a managed link in `~/.config/opencode/skills` pointing inside the adopt destination. OpenCode links skills and scans the canonical store natively, so that link is the custom's toggle: `off` removes it and `on` recreates it, and no deny rule is written for a custom. A canonical-store skill has no link and keeps the deny-rule lever above.
+**Never touched:** comments, unknown keys, formatting, and deny rules fleet didn't write (they surface as flags in sync's output), including `permission`/`permissions` entries that cannot move to `policies`. In `~/.config/opencode/skills`, only fleet's managed custom links and redundant store links are handled: links into the canonical store are redundant (OpenCode scans the store natively) and sync removes them, real directories and foreign links stay, and tracked-collection or fallback links are never removed.
 
-**Never touched:** comments, unknown keys, formatting, and deny rules fleet didn't write (they surface as flags in sync's output). In `~/.config/opencode/skills`, only fleet's managed custom links and redundant store links are handled: links into the canonical store are redundant (OpenCode scans the store natively) and sync removes them, real directories and foreign links stay, and tracked-collection or fallback links are never removed.
-
-**Limitation:** OpenCode has no live reload. Toggles take effect on the next session; the TUI says so after every apply. The V2 beta moves fast — config discovery and skill-ID resolution are still in flux upstream, so the adapter is re-probed on each beta bump. Skill directory names equal frontmatter names so one rule targets the skill under both ID schemes.
+**Limitation:** OpenCode has no live reload. Toggles take effect on the next session; the TUI says so after every apply. The policies surface moves fast — config discovery and skill-ID resolution are still in flux upstream, so the adapter is re-probed on each bump. Skill directory names equal frontmatter names so one policy targets the skill under either ID scheme.
 
 ## Pi
 
