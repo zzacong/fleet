@@ -20,7 +20,6 @@ on:
       - "go.sum"
       - "cmd/**"
       - "internal/**"
-      - "justfile"
       - "CHANGELOG.md"
       - ".github/workflows/**"
 

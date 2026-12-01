@@ -2,15 +2,19 @@
   "name": "fleet",
   "private": true,
   "scripts": {
-    "fmt": "oxfmt --write . && prettier --write --no-error-on-unmatched-pattern \"**/*.astro\"",
-    "lint": "oxlint .",
-    "typecheck": "pnpm -r typecheck && tsc -p scripts/watcher/tsconfig.json",
-    "check": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.astro\" && pnpm run lint && pnpm -r typecheck && just fmt-check && just lint && just test",
-    "check:ci": "pnpm run lint && pnpm -r typecheck && just lint && just test",
-    "www:dev": "pnpm --filter www dev",
-    "www:build": "pnpm --filter www build",
-    "www:preview": "pnpm --filter www preview",
-    "fleet:publish": "node npm/publish.mjs"
+    "build": "pnpm run build:bin && pnpm run build:www",
+    "build:bin": "bash scripts/build.sh",
+    "build:www": "pnpm --filter www build",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test:bin",
+    "check:ci": "pnpm run lint && pnpm run typecheck && pnpm run test:bin",
+    "dev:www": "pnpm --filter www dev",
+    "fmt": "oxfmt --write . && prettier --write --no-error-on-unmatched-pattern \"**/*.astro\" && go run mvdan.cc/gofumpt@v0.11.0 -l -w .",
+    "fmt:check": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.astro\" && (files=\"$(go run mvdan.cc/gofumpt@v0.11.0 -l .)\"; if [ -n \"$files\" ]; then echo \"Go files need gofumpt: run 'pnpm fmt'\"; echo \"$files\"; exit 1; fi)",
+    "lint": "oxlint . && golangci-lint run ./...",
+    "preview:www": "pnpm --filter www preview",
+    "publish:fleet": "node npm/publish.mjs",
+    "test:bin": "go test ./...",
+    "typecheck": "pnpm -r typecheck"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

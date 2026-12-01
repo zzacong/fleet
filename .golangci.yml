@@ -1,6 +1,6 @@
 version: "2"
 
-# `just fmt` writes gofumpt; lint must reject what fmt would have fixed,
+# `pnpm fmt` writes gofumpt; lint must reject what fmt would have fixed,
 # locally and in CI.
 formatters:
   enable:
