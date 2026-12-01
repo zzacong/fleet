@@ -1,9 +1,10 @@
 // The opencode write side: project desired enablement into
-// ~/.config/opencode/opencode.jsonc through the dialect already present in
-// the file. V2 auto-migrates V1 keys while V1 silently drops V2-only keys,
-// so V1 is the safe default for files without V2 markers. Everything fleet
-// doesn't own — comments, unknown keys, formatting, foreign rules —
-// survives the read-modify-write untouched.
+// ~/.config/opencode/opencode.jsonc as hard-deny `policies` statements
+// ({action: "skill.use", resource, effect: "deny"}). The older
+// `permission.skill` and `permissions` skill denies are still understood on
+// read, and a fleet-shaped exact entry is migrated into a policy when fleet
+// next writes that skill. Everything fleet doesn't own — comments, unknown
+// keys, formatting, foreign rules — survives the read-modify-write untouched.
 
 package harness
 
@@ -15,8 +16,7 @@ import (
 	"github.com/zzacong/fleet/internal/jsonc"
 )
 
-// CanProject implements Adapter: opencode has a config lever in both
-// dialects.
+// CanProject implements Adapter: opencode has a config lever.
 func (a *OpenCodeAdapter) CanProject() bool { return true }
 
 // Project implements Adapter.
@@ -44,17 +44,7 @@ func (a *OpenCodeAdapter) Project(writes []SkillWrite) (WriteReport, error) {
 		return WriteReport{}, fmt.Errorf("%s must contain a JSON object", filepath.Base(a.home.OpenCodeConfig()))
 	}
 
-	switch detectDialectDoc(root) {
-	case "v2":
-		err = projectOpenCodeV2(root, writes, read, &rep)
-	default:
-		// V1 is the safe default for files without V2 markers (the
-		// ticket's dialect-detection guard: a file whose only marker is
-		// the V1-shaped skills object must be treated as V2, which
-		// detectDialectDoc already does).
-		err = projectOpenCodeV1(root, writes, read, &rep)
-	}
-	if err != nil {
+	if err := projectOpenCodePolicies(root, writes, read, &rep); err != nil {
 		return WriteReport{}, err
 	}
 
@@ -75,11 +65,32 @@ func (a *OpenCodeAdapter) Project(writes []SkillWrite) (WriteReport, error) {
 // skill that write already reported.
 func flagUnmanagedOpenCode(root *jsonc.Object, writes []SkillWrite, rep *WriteReport) {
 	written := writeNameSet(writes)
-	if detectDialectDoc(root) == "v2" {
-		perms := root.Array("permissions")
-		if perms == nil {
-			return
+	if policies := root.Array("policies"); policies != nil {
+		for i := 0; i < policies.Len(); i++ {
+			o := policies.ObjectItem(i)
+			if o == nil {
+				continue
+			}
+			action, okA := o.String("action")
+			resource, okR := o.String("resource")
+			effect, okE := o.String("effect")
+			if !okA || !okR || !okE || effect != "deny" || action != "skill.use" {
+				continue
+			}
+			if written[resource] {
+				continue // a write manages this skill
+			}
+			if isGlobPattern(resource) {
+				if patternCoversWrite(resource, writes) {
+					continue // the write for that skill already reported it
+				}
+				flagForeign(rep, fmt.Sprintf("policies rule for %q (action %q, effect deny) is not fleet's", resource, action))
+				continue
+			}
+			flagNotTracked(rep, resource)
 		}
+	}
+	if perms := root.Array("permissions"); perms != nil {
 		for i := 0; i < perms.Len(); i++ {
 			o := perms.ObjectItem(i)
 			if o == nil {
@@ -103,7 +114,6 @@ func flagUnmanagedOpenCode(root *jsonc.Object, writes []SkillWrite, rep *WriteRe
 			}
 			flagNotTracked(rep, resource)
 		}
-		return
 	}
 
 	perm := root.Obj("permission")
@@ -136,28 +146,18 @@ func flagUnmanagedOpenCode(root *jsonc.Object, writes []SkillWrite, rep *WriteRe
 	}
 }
 
-// detectDialectDoc classifies the parsed config with the read side's
-// semantics; a file without any marker gets V1.
-func detectDialectDoc(root *jsonc.Object) string {
-	switch {
-	case root.Has("permissions"):
-		return "v2"
-	case root.Has("permission"):
-		return "v1"
-	case root.Has("skills"):
-		return "v2"
-	default:
-		return "v1"
-	}
-}
-
-func projectOpenCodeV1(root *jsonc.Object, writes []SkillWrite, read ReadResult, rep *WriteReport) error {
-	perm := root.Obj("permission")
-	if root.Has("permission") && perm == nil {
-		return fmt.Errorf(`"permission" must be an object`)
+// projectOpenCodePolicies writes each desired state into `policies`.
+// A deny is appended last so "last matching rule wins" resolves to it; an
+// enable removes only fleet's exact policy deny and any legacy exact deny
+// for that skill. A legacy exact deny met while projecting off is migrated
+// to a policy so the deny becomes hard without changing the state.
+func projectOpenCodePolicies(root *jsonc.Object, writes []SkillWrite, read ReadResult, rep *WriteReport) error {
+	policies := root.Array("policies")
+	if root.Has("policies") && policies == nil {
+		return fmt.Errorf(`"policies" must be an array`)
 	}
 
-	// Denies to write when the permission subtree has to be created fresh;
+	// Denies to write when the policies array has to be created fresh;
 	// generated values are opaque text, so they are built in one go.
 	var fresh []string
 
@@ -168,118 +168,217 @@ func projectOpenCodeV1(root *jsonc.Object, writes []SkillWrite, read ReadResult,
 		before := read.States[w.Name]
 		switch w.State {
 		case StateOff:
+			// A legacy exact deny is the shape fleet wrote before the
+			// policies migration: fold it into the policy so it is a hard
+			// deny.
+			removedLegacy := removeLegacyExactDeny(root, w.Name)
 			if before == StateOff {
-				flagOpenCodeV1(perm, w.Name, rep)
-				continue
+				if hasFleetPolicyDeny(policies, w.Name) {
+					flagOpenCodePolicy(policies, w.Name, rep)
+					continue
+				}
+				if removedLegacy {
+					if policies == nil {
+						fresh = append(fresh, w.Name)
+					} else {
+						policies.Append(openCodePolicyDeny(w.Name))
+					}
+					continue
+				}
+				// No fleet-shaped entry explains the off state: the deny is
+				// foreign. Flag it and leave it alone.
+				if message, denied := openCodeDenyReason(root, policies, w.Name); denied {
+					rep.Flags = append(rep.Flags, Flag{Skill: w.Name, Message: message})
+					continue
+				}
 			}
-			if perm == nil {
+			if policies == nil {
 				fresh = append(fresh, w.Name)
 				continue
 			}
-			if err := denyOpenCodeV1(perm, w.Name, before, rep); err != nil {
-				return err
+			// Replace any earlier fleet entry a later allow overrode, then
+			// append so this deny is the last matching rule.
+			removeFleetPolicyDenies(policies, w.Name)
+			policies.Append(openCodePolicyDeny(w.Name))
+			if before != StateOff {
+				rep.Changed = append(rep.Changed, Change{Skill: w.Name, From: before, To: StateOff})
 			}
 		case StateOn:
-			if before != StateOff || perm == nil {
+			if before != StateOff {
 				continue
 			}
-			enableOpenCodeV1(perm, w.Name, rep)
+			removedPolicy := removeFleetPolicyDenies(policies, w.Name)
+			removedLegacy := removeLegacyExactDeny(root, w.Name)
+			if message, denied := openCodeDenyReason(root, policies, w.Name); denied {
+				rep.Flags = append(rep.Flags, Flag{Skill: w.Name, Message: message})
+				continue
+			}
+			if removedPolicy || removedLegacy {
+				rep.Changed = append(rep.Changed, Change{Skill: w.Name, From: StateOff, To: StateOn})
+			}
 		}
 	}
 
-	if perm == nil && len(fresh) > 0 {
-		root.Set("permission", openCodeV1DenyMap(fresh))
+	if policies == nil && len(fresh) > 0 {
+		root.Set("policies", openCodePolicyDenyList(fresh))
 		for _, name := range fresh {
+			if read.States[name] == StateOff {
+				continue // migrated an existing deny: the state did not flip
+			}
 			rep.Changed = append(rep.Changed, Change{Skill: name, From: read.States[name], To: StateOff})
 		}
 	}
 	return nil
 }
 
-// openCodeV1DenyMap renders {"skill": {"a": "deny", ...}} compactly.
-func openCodeV1DenyMap(names []string) string {
+// openCodePolicyDeny renders fleet's policy deny, padded inside the braces to
+// match the hand-written style in opencode.jsonc.
+func openCodePolicyDeny(name string) string {
+	return fmt.Sprintf(`{ "action": "skill.use", "resource": %s, "effect": "deny" }`, jsonc.Quote(name))
+}
+
+// openCodePolicyDenyList renders a whole policies array compactly.
+func openCodePolicyDenyList(names []string) string {
 	var b strings.Builder
-	b.WriteString(`{"skill": {`)
+	b.WriteString("[")
 	for i, name := range names {
 		if i > 0 {
 			b.WriteString(", ")
 		}
-		fmt.Fprintf(&b, "%s: \"deny\"", jsonc.Quote(name))
+		b.WriteString(openCodePolicyDeny(name))
 	}
-	b.WriteString("}}")
+	b.WriteString("]")
 	return b.String()
 }
 
-// denyOpenCodeV1 makes permission.skill deny name, whatever shape it
-// currently has: absent (created), pattern map (exact entries replaced,
-// deny appended last so "last matching rule wins" resolves to it), or
-// string shorthand (converted to a map that keeps its meaning).
-func denyOpenCodeV1(perm *jsonc.Object, name string, before State, rep *WriteReport) error {
-	switch skill := perm.Obj("skill"); {
-	case !perm.Has("skill"):
-		perm.Set("skill", fmt.Sprintf("{%s: \"deny\"}", jsonc.Quote(name)))
-	case skill != nil:
-		for _, key := range skill.Keys() {
-			if key == name {
-				skill.Delete(key)
-			}
-		}
-		skill.Set(name, `"deny"`)
-	default:
-		shorthand, ok := perm.String("skill")
-		if !ok {
-			return fmt.Errorf(`"permission.skill" must be an object or a string`)
-		}
-		if shorthand == "deny" {
-			// A blanket deny already covers the skill; nothing to add.
-			flagForeign(rep, `permission.skill is a blanket "deny"`)
-			return nil
-		}
-		perm.Set("skill", fmt.Sprintf(`{"*": %s, %s: "deny"}`, jsonc.Quote(shorthand), jsonc.Quote(name)))
+// openCodeIsFleetPolicyDeny reports whether the parsed statement is exactly
+// the shape fleet writes: three keys, action "skill.use", the exact
+// resource, effect deny. Anything else — extra keys, patterns — isn't
+// fleet's to remove.
+func openCodeIsFleetPolicyDeny(o *jsonc.Object, name string) bool {
+	if o == nil || len(o.Keys()) != 3 {
+		return false
 	}
-	rep.Changed = append(rep.Changed, Change{Skill: name, From: before, To: StateOff})
-	return nil
+	action, okA := o.String("action")
+	resource, okR := o.String("resource")
+	effect, okE := o.String("effect")
+	return okA && okR && okE && action == "skill.use" && resource == name && effect == "deny"
 }
 
-// enableOpenCodeV1 removes fleet's exact-name entries from
-// permission.skill and reports any pattern rule that still denies.
-func enableOpenCodeV1(perm *jsonc.Object, name string, rep *WriteReport) {
-	switch skill := perm.Obj("skill"); {
-	case !perm.Has("skill"):
-		return
-	case skill != nil:
-		removed := false
-		for _, key := range skill.Keys() {
-			if key == name {
-				skill.Delete(key)
+// hasFleetPolicyDeny reports whether policies already carries fleet's exact
+// deny for name.
+func hasFleetPolicyDeny(policies *jsonc.Array, name string) bool {
+	if policies == nil {
+		return false
+	}
+	for i := 0; i < policies.Len(); i++ {
+		if openCodeIsFleetPolicyDeny(policies.ObjectItem(i), name) {
+			return true
+		}
+	}
+	return false
+}
+
+// removeFleetPolicyDenies removes every exact fleet policy deny for name and
+// reports whether anything went.
+func removeFleetPolicyDenies(policies *jsonc.Array, name string) bool {
+	if policies == nil {
+		return false
+	}
+	removed := false
+	for i := policies.Len() - 1; i >= 0; i-- {
+		if openCodeIsFleetPolicyDeny(policies.ObjectItem(i), name) {
+			policies.Delete(i)
+			removed = true
+		}
+	}
+	return removed
+}
+
+// flagOpenCodePolicy reports a deny that already holds but isn't fleet's own
+// exact policy entry.
+func flagOpenCodePolicy(policies *jsonc.Array, name string, rep *WriteReport) {
+	rule, exact, found := policyWinner(policies, name)
+	if found && rule.effect == "deny" && !exact {
+		rep.Flags = append(rep.Flags, Flag{Skill: name, Message: fmt.Sprintf("still disabled by a policies rule for %q — left alone", rule.resource)})
+	}
+}
+
+// policyWinner returns the last skill.use policy matching name and whether
+// that rule is exactly fleet's own deny shape for the skill.
+func policyWinner(policies *jsonc.Array, name string) (rule policyRule, exact bool, found bool) {
+	if policies == nil {
+		return rule, false, false
+	}
+	for i := 0; i < policies.Len(); i++ {
+		o := policies.ObjectItem(i)
+		if o == nil {
+			continue // generated this round, or not an object
+		}
+		action, okA := o.String("action")
+		resource, okR := o.String("resource")
+		effect, okE := o.String("effect")
+		if !okA || !okR || !okE || action != "skill.use" {
+			continue
+		}
+		if !matchPattern(resource, name) {
+			continue
+		}
+		rule = policyRule{action: action, resource: resource, effect: effect}
+		exact, found = openCodeIsFleetPolicyDeny(o, name), true
+	}
+	return rule, exact, found
+}
+
+// removeLegacyExactDeny removes a V1 exact-name deny key or a V2 fleet-shape
+// three-key deny rule selecting name. Pattern rules, shorthands, extra-key
+// rules, and non-deny effects stay.
+func removeLegacyExactDeny(root *jsonc.Object, name string) bool {
+	removed := false
+	if perm := root.Obj("permission"); perm != nil {
+		if skill := perm.Obj("skill"); skill != nil {
+			if effect, ok := skill.String(name); ok && effect == "deny" {
+				removed = skill.Delete(name) || removed
+			}
+		}
+	}
+	if perms := root.Array("permissions"); perms != nil {
+		for i := perms.Len() - 1; i >= 0; i-- {
+			if openCodeIsFleetDeny(perms.ObjectItem(i), name) {
+				perms.Delete(i)
 				removed = true
 			}
 		}
-		rule, _, found := v1Winner(v1RulesFromDoc(perm), name)
-		if found && rule.effect == "deny" {
-			rep.Flags = append(rep.Flags, Flag{Skill: name, Message: fmt.Sprintf("still disabled by permission.skill rule %q — left alone", rule.pattern)})
-			return
-		}
-		if removed {
-			rep.Changed = append(rep.Changed, Change{Skill: name, From: StateOff, To: StateOn})
-		}
-	default:
-		// A string shorthand can only be "deny" here (otherwise the state
-		// would read on). Rewriting the user's blanket is not fleet's call.
-		rep.Flags = append(rep.Flags, Flag{Skill: name, Message: `still disabled by the permission.skill "deny" shorthand — left alone`})
 	}
+	return removed
 }
 
-// flagOpenCodeV1 reports a deny that already holds but isn't fleet's own
-// exact-name entry; exact entries that agree with the state stay silent.
-func flagOpenCodeV1(perm *jsonc.Object, name string, rep *WriteReport) {
-	if perm == nil {
-		return
+// openCodeDenyReason reports the rule that still disables name after fleet's
+// own entries are gone. Policies are checked first because a policy deny
+// wins regardless of permissions; then the legacy shapes, where V2
+// overrides V1 (opencode auto-migrates V1 keys).
+func openCodeDenyReason(root *jsonc.Object, policies *jsonc.Array, name string) (string, bool) {
+	if rule, _, found := policyWinner(policies, name); found && rule.effect == "deny" {
+		return fmt.Sprintf("still disabled by a policies rule for %q — left alone", rule.resource), true
 	}
-	rule, exact, found := v1Winner(v1RulesFromDoc(perm), name)
-	if found && rule.effect == "deny" && !exact {
-		rep.Flags = append(rep.Flags, Flag{Skill: name, Message: fmt.Sprintf("still disabled by permission.skill rule %q — left alone", rule.pattern)})
+
+	var v1Rule skillRule
+	v1Found := false
+	if perm := root.Obj("permission"); perm != nil {
+		v1Rule, _, v1Found = v1Winner(v1RulesFromDoc(perm), name)
 	}
+	if perms := root.Array("permissions"); perms != nil {
+		if rule, _, found := v2Winner(perms, name); found {
+			if rule.effect == "deny" {
+				return fmt.Sprintf("still disabled by a permissions rule for %q — left alone", rule.resource), true
+			}
+			return "", false
+		}
+	}
+	if v1Found && v1Rule.effect == "deny" {
+		return fmt.Sprintf("still disabled by permission.skill rule %q — left alone", v1Rule.pattern), true
+	}
+	return "", false
 }
 
 // v1RulesFromDoc extracts permission.skill as an ordered rule list, from
@@ -317,82 +416,10 @@ func v1Winner(rules []skillRule, name string) (rule skillRule, exact bool, found
 	return rule, exact, found
 }
 
-func projectOpenCodeV2(root *jsonc.Object, writes []SkillWrite, read ReadResult, rep *WriteReport) error {
-	perms := root.Array("permissions")
-	if root.Has("permissions") && perms == nil {
-		return fmt.Errorf(`"permissions" must be an array`)
-	}
-
-	var fresh []string
-
-	for _, w := range writes {
-		if w.Dormant {
-			continue // installed nowhere: leave any existing rule, write none
-		}
-		before := read.States[w.Name]
-		switch w.State {
-		case StateOff:
-			if before == StateOff {
-				flagOpenCodeV2(perms, w.Name, rep)
-				continue
-			}
-			if perms == nil {
-				fresh = append(fresh, w.Name)
-				continue
-			}
-			// Rules are evaluated last-match-wins, so appending puts the
-			// deny in charge of the skill.
-			perms.Append(openCodeDenyRule(w.Name))
-			rep.Changed = append(rep.Changed, Change{Skill: w.Name, From: before, To: StateOff})
-		case StateOn:
-			if before != StateOff || perms == nil {
-				continue
-			}
-			removed := false
-			for i := perms.Len() - 1; i >= 0; i-- {
-				if openCodeIsFleetDeny(perms.ObjectItem(i), w.Name) {
-					perms.Delete(i)
-					removed = true
-				}
-			}
-			rule, _, found := v2Winner(perms, w.Name)
-			if found && rule.effect == "deny" {
-				rep.Flags = append(rep.Flags, Flag{Skill: w.Name, Message: fmt.Sprintf("still disabled by a permissions rule for %q — left alone", rule.resource)})
-				continue
-			}
-			if removed {
-				rep.Changed = append(rep.Changed, Change{Skill: w.Name, From: StateOff, To: StateOn})
-			}
-		}
-	}
-
-	if perms == nil && len(fresh) > 0 {
-		var b strings.Builder
-		b.WriteString("[")
-		for i, name := range fresh {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(openCodeDenyRule(name))
-		}
-		b.WriteString("]")
-		root.Set("permissions", b.String())
-		for _, name := range fresh {
-			rep.Changed = append(rep.Changed, Change{Skill: name, From: read.States[name], To: StateOff})
-		}
-	}
-	return nil
-}
-
-// openCodeDenyRule renders fleet's V2 rule shape compactly.
-func openCodeDenyRule(name string) string {
-	return fmt.Sprintf(`{"action": "skill", "resource": %s, "effect": "deny"}`, jsonc.Quote(name))
-}
-
-// openCodeIsFleetDeny reports whether the parsed rule is exactly the shape
-// fleet writes: three keys, action "skill", the exact resource, effect
-// deny. Anything else — extra keys, patterns, wildcard actions — isn't
-// fleet's to remove.
+// openCodeIsFleetDeny reports whether the parsed legacy V2 rule is exactly
+// the shape fleet wrote: three keys, action "skill", the exact resource,
+// effect deny. Anything else — extra keys, patterns, wildcard actions —
+// isn't fleet's to remove.
 func openCodeIsFleetDeny(o *jsonc.Object, name string) bool {
 	if o == nil || len(o.Keys()) != 3 {
 		return false
@@ -403,20 +430,8 @@ func openCodeIsFleetDeny(o *jsonc.Object, name string) bool {
 	return okA && okR && okE && action == "skill" && resource == name && effect == "deny"
 }
 
-// flagOpenCodeV2 reports a deny that already holds but isn't fleet's own
-// exact rule.
-func flagOpenCodeV2(perms *jsonc.Array, name string, rep *WriteReport) {
-	if perms == nil {
-		return
-	}
-	rule, exact, found := v2Winner(perms, name)
-	if found && rule.effect == "deny" && !exact {
-		rep.Flags = append(rep.Flags, Flag{Skill: name, Message: fmt.Sprintf("still disabled by a permissions rule for %q — left alone", rule.resource)})
-	}
-}
-
-// v2Winner returns the last rule matching name and whether that rule is
-// exactly fleet's own deny shape for the skill.
+// v2Winner returns the last legacy permissions rule matching name and
+// whether that rule is exactly fleet's own deny shape for the skill.
 func v2Winner(perms *jsonc.Array, name string) (rule v2Rule, exact bool, found bool) {
 	for i := 0; i < perms.Len(); i++ {
 		o := perms.ObjectItem(i)

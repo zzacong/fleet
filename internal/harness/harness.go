@@ -42,22 +42,27 @@ type ReadResult struct {
 	// codex, pi, claude code, Cursor, Bob); nil for a harness that reaches
 	// skills only through config.
 	Linked []string
-	// Dialect is the opencode config dialect detected in the file:
-	// "v1", "v2", or "" when no marker was found. Only opencode sets it.
+	// Dialect is the legacy opencode config shape detected in the file:
+	// "v1" (a `permission` object), "v2" (a `permissions` array or
+	// `skills` key), or "" when no marker was found. Only opencode sets it,
+	// and only for reporting/back-compat: the write side always targets
+	// top-level `policies` now.
 	Dialect string
 	// Disables lists every skill name the harness's own config disables
 	// through an exact-name entry — including names that aren't in the
 	// canonical store, and including shapes fleet can't write (a codex
-	// path selector, an opencode V2 rule with extra keys). Glob patterns
+	// path selector, an opencode policy or permissions rule with extra
+	// keys). Glob patterns
 	// and blanket rules are excluded: they surface as flags, never as
 	// state-tracked entries. Adapters without a config lever leave it nil.
 	// Doctor grows its comparison universe from this.
 	Disables []string
 	// ExactDisables is the subset of Disables that is exactly the shape
-	// the write side owns and can remove: the opencode V1 exact deny and
-	// V2 three-key deny, the pi exact exclusion, the codex simple name
-	// block, and the claude "off" override. Doctor uses it to tell a
-	// fleet-owned leftover prune can remove from a manual edit it can't.
+	// the write side owns and can remove: the opencode three-key policy
+	// deny and the legacy V1 exact deny / V2 three-key deny it migrates,
+	// the pi exact exclusion, the codex simple name block, and the claude
+	// "off" override. Doctor uses it to tell a fleet-owned leftover prune
+	// can remove from a manual edit it can't.
 	ExactDisables []string
 }
 

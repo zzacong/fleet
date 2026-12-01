@@ -13,14 +13,18 @@ import (
 	"github.com/zzacong/fleet/internal/paths"
 )
 
-// OpenCode reads ~/.config/opencode/opencode.jsonc. One file, two config
-// dialects: V1 `permission.skill` (string shorthand or pattern map) and V2
-// beta `permissions` rules ({action, resource, effect}). Both dialects also
-// configure extra skill sources: V1 `skills: {paths, urls}`, V2 `skills: [...]`.
+// OpenCode reads ~/.config/opencode/opencode.jsonc. Fleet's own deny is a
+// hard-deny `policies` statement: {action: "skill.use", resource, effect:
+// "deny"}. The older shapes — `permission.skill` (V1, a string shorthand or
+// pattern map) and `permissions` rules ({action, resource, effect}) — are
+// still read so a file fleet has not migrated yet reports its real state.
 //
-// Semantics per dialect are "last matching rule wins"; a deny hides the
-// skill from the catalog, ask and allow do not. opencode scans the canonical
-// store natively, so without a matching deny every skill is on.
+// Every shape uses "last matching rule wins". Policies only ever tighten
+// what permissions allow, so a matching policy deny turns the skill off even
+// when a permission rule would leave it on; a policy allow never lifts a
+// permission deny. A deny hides the skill from the catalog, ask and allow do
+// not. opencode scans the canonical store natively, so without a matching
+// deny every skill is on.
 type OpenCodeAdapter struct {
 	home *paths.Paths
 }
@@ -53,6 +57,7 @@ func (a *OpenCodeAdapter) Read(names []string) (ReadResult, error) {
 	var cfg struct {
 		Permission  json.RawMessage `json:"permission"`
 		Permissions []v2Rule        `json:"permissions"`
+		Policies    []policyRule    `json:"policies"`
 		Skills      json.RawMessage `json:"skills"`
 	}
 	if err := jsonc.Unmarshal(body, &cfg); err != nil {
@@ -84,7 +89,7 @@ func (a *OpenCodeAdapter) Read(names []string) (ReadResult, error) {
 		}
 	}
 
-	// V2 rules decide last: V2 auto-migrates V1 keys, so in a mixed file
+	// V2 rules decide next: V2 auto-migrates V1 keys, so in a mixed file
 	// the V2 ruleset is what the running opencode enforces.
 	for _, name := range names {
 		matched := false
@@ -104,19 +109,40 @@ func (a *OpenCodeAdapter) Read(names []string) (ReadResult, error) {
 		}
 	}
 
-	res.Disables, res.ExactDisables = openCodeDisables(v1Rules, cfg.Permissions)
+	// Policies decide last and can only tighten: a matching policy deny
+	// turns the skill off even when a permission rule allows it. A policy
+	// allow never lifts a permission deny, so it leaves the state alone.
+	for _, name := range names {
+		matched := false
+		var effect string
+		for _, rule := range cfg.Policies {
+			if rule.action != "skill.use" {
+				continue
+			}
+			if !matchPattern(rule.resource, name) {
+				continue
+			}
+			effect = rule.effect
+			matched = true
+		}
+		if matched && effect == "deny" {
+			res.States[name] = StateOff
+		}
+	}
+
+	res.Disables, res.ExactDisables = openCodeDisables(v1Rules, cfg.Permissions, cfg.Policies)
 	return res, nil
 }
 
-// openCodeDisables collects the exact-name deny entries in the config: V1
-// map keys and V2 rules with an exact resource, sorted. In a mixed file
-// both dialects count — V2 migrates the V1 keys, so a V1 deny still
-// disables. The string shorthand, patterns, and wildcard actions are not
-// exact entries. The second return is the subset that is exactly the shape
-// the write side removes: V1 exact entries and V2 three-key rules. A V2
-// rule with extra keys still disables, but fleet can't remove it, so it
-// stays out of the exact set.
-func openCodeDisables(v1 []skillRule, v2 []v2Rule) (all, exact []string) {
+// openCodeDisables collects the exact-name deny entries in the config:
+// policy rules, V2 permission rules, and V1 map keys with an exact resource,
+// sorted. All three shapes count — a legacy deny still disables a file that
+// also carries policies. The string shorthand, patterns, and wildcard
+// actions are not exact entries. The second return is the subset that is
+// exactly the shape the write side removes: V1 exact entries, three-key V2
+// rules, and three-key policy rules. A rule with extra keys still disables,
+// but fleet can't remove it, so it stays out of the exact set.
+func openCodeDisables(v1 []skillRule, v2 []v2Rule, policies []policyRule) (all, exact []string) {
 	seen := map[string]bool{}
 	seenExact := map[string]bool{}
 	add := func(name string, isExact bool) {
@@ -142,6 +168,11 @@ func openCodeDisables(v1 []skillRule, v2 []v2Rule) (all, exact []string) {
 			add(rule.resource, rule.exact)
 		}
 	}
+	for _, rule := range policies {
+		if rule.action == "skill.use" && rule.effect == "deny" {
+			add(rule.resource, rule.exact)
+		}
+	}
 	sort.Strings(all)
 	sort.Strings(exact)
 	return all, exact
@@ -157,6 +188,33 @@ type v2Rule struct {
 }
 
 func (r *v2Rule) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Action   string `json:"action"`
+		Resource string `json:"resource"`
+		Effect   string `json:"effect"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	r.action, r.resource, r.effect = raw.Action, raw.Resource, raw.Effect
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err == nil {
+		r.exact = len(keys) == 3
+	}
+	return nil
+}
+
+// policyRule is one top-level policies statement. exact is true when the
+// object holds exactly the three keys fleet writes (action, resource,
+// effect); an extra key makes it unremovable.
+type policyRule struct {
+	action   string
+	resource string
+	effect   string
+	exact    bool
+}
+
+func (r *policyRule) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Action   string `json:"action"`
 		Resource string `json:"resource"`
@@ -246,11 +304,12 @@ func effectState(effect string) State {
 	return StateOn
 }
 
-// detectDialect classifies the config file. Presence of the V2 `permissions`
-// array or either `skills` shape is a V2 marker; the V1 `permission` object
-// marks V1. The guard case: a file whose only marker is the V1-shaped
-// `skills: {paths, urls}` object must NOT read as V1 — the V2 decoder
-// silently skips that shape, so writing V1 there would be lost.
+// detectDialect reports which legacy marker the config carries, for
+// diagnostics only: the write side now always targets top-level `policies`.
+// Presence of the V2 `permissions` array or either `skills` shape is a V2
+// marker; the V1 `permission` object marks V1. A file whose only marker is
+// the V1-shaped `skills: {paths, urls}` object is not V1 — V2's decoder
+// silently skips that shape.
 func detectDialect(permission json.RawMessage, hasPermissions bool, skills json.RawMessage) string {
 	switch {
 	case hasPermissions:

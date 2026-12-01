@@ -65,12 +65,17 @@ func TestDisablesOpenCodeExactDeniesOnly(t *testing.T) {
 			{ "action": "skill", "resource": "v2-deny", "effect": "deny" },
 			{ "action": "skill", "resource": "v2-glob*", "effect": "deny" },
 			{ "action": "*", "resource": "blanket", "effect": "deny" }
+		],
+		"policies": [
+			{ "action": "skill.use", "resource": "policy-deny", "effect": "deny" },
+			{ "action": "skill.use", "resource": "policy-glob*", "effect": "deny" },
+			{ "action": "tool.use", "resource": "shell:brew install *", "effect": "deny" }
 		]
 	}`)
 
 	got := disablesFor(t, p, NewOpenCode(p))
-	if want := []string{"exact-deny", "v2-deny"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Disables = %v, want %v (patterns and blankets are not exact entries)", got, want)
+	if want := []string{"exact-deny", "policy-deny", "v2-deny"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Disables = %v, want %v (patterns, blankets, and tool rules are not exact skill entries)", got, want)
 	}
 }
 
@@ -160,13 +165,17 @@ func TestExactDisablesOpenCodeThreeKeyRulesOnly(t *testing.T) {
 		"permissions": [
 			{ "action": "skill", "resource": "three-key", "effect": "deny" },
 			{ "action": "skill", "resource": "extra-key", "effect": "deny", "note": "x" }
+		],
+		"policies": [
+			{ "action": "skill.use", "resource": "policy-key", "effect": "deny" },
+			{ "action": "skill.use", "resource": "policy-extra", "effect": "deny", "note": "x" }
 		]
 	}`)
 
-	if got, want := disablesFor(t, p, NewOpenCode(p)), []string{"extra-key", "three-key"}; !reflect.DeepEqual(got, want) {
+	if got, want := disablesFor(t, p, NewOpenCode(p)), []string{"extra-key", "policy-extra", "policy-key", "three-key"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Disables = %v, want %v", got, want)
 	}
-	if got, want := exactDisablesFor(t, p, NewOpenCode(p)), []string{"three-key"}; !reflect.DeepEqual(got, want) {
+	if got, want := exactDisablesFor(t, p, NewOpenCode(p)), []string{"policy-key", "three-key"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("ExactDisables = %v, want %v", got, want)
 	}
 }

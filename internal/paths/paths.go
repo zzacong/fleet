@@ -66,7 +66,7 @@ func (p *Paths) AgentsDir() string   { return join(p, ".agents") }
 func (p *Paths) SkillsStore() string { return join(p, ".agents", "skills") }
 func (p *Paths) SkillLock() string   { return join(p, ".agents", ".skill-lock.json") }
 
-// opencode (JSONC config, V1 and V2 dialects).
+// opencode (JSONC config, policies plus legacy permission shapes).
 
 func (p *Paths) OpenCodeDir() string    { return join(p, ".config", "opencode") }
 func (p *Paths) OpenCodeConfig() string { return join(p, ".config", "opencode", "opencode.jsonc") }

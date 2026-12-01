@@ -105,8 +105,8 @@ func TestRunProjectsDisabledSkillsIntoInstalledHarnesses(t *testing.T) {
 	}
 
 	// Each config carries the harness's own off mechanism now.
-	if got := readFile(t, p.OpenCodeConfig()); !strings.Contains(got, `"tdd": "deny"`) {
-		t.Errorf("opencode config missing the V1 deny:\n%s", got)
+	if got := readFile(t, p.OpenCodeConfig()); !strings.Contains(got, `"action": "skill.use"`) || !strings.Contains(got, `"resource": "tdd"`) {
+		t.Errorf("opencode config missing the policy deny:\n%s", got)
 	}
 	if got := readFile(t, p.PiSettings()); !strings.Contains(got, "-skills/tdd/SKILL.md") {
 		t.Errorf("pi settings missing the exclusion:\n%s", got)
@@ -172,8 +172,8 @@ func TestRunNeverWritesCustomOffEntriesOnNativeScanners(t *testing.T) {
 		}
 	}
 	// The canonical disable still projects.
-	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"tdd": "deny"`) {
-		t.Errorf("opencode config missing the canonical deny:\n%s", body)
+	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"action": "skill.use"`) || !strings.Contains(body, `"resource": "tdd"`) {
+		t.Errorf("opencode config missing the canonical policy deny:\n%s", body)
 	}
 	if body := readFile(t, p.PiSettings()); !strings.Contains(body, "-skills/tdd/SKILL.md") {
 		t.Errorf("pi settings missing the canonical exclusion:\n%s", body)

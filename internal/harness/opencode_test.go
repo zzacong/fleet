@@ -173,6 +173,60 @@ func TestOpenCodeDialectDetection(t *testing.T) {
 	}
 }
 
+func TestOpenCodeReadsSkillUsePolicies(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	writeOpenCodeConfig(t, home, `{
+		"policies": [
+			{ "action": "skill.use", "resource": "*", "effect": "allow" },
+			{ "action": "skill.use", "resource": "internal-*", "effect": "deny" },
+			{ "action": "tool.use", "resource": "shell:brew install *", "effect": "deny" },
+		],
+	}`)
+
+	res, err := NewOpenCode(paths.New(home)).Read([]string{"tdd", "internal-tools"})
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+
+	// tool.use rules are not skill rules: the shell deny leaves tdd on.
+	want := map[string]State{"tdd": StateOn, "internal-tools": StateOff}
+	if !reflect.DeepEqual(res.States, want) {
+		t.Errorf("States = %v, want %v", res.States, want)
+	}
+}
+
+func TestOpenCodePolicyDenyOverridesPermissionAllow(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	writeOpenCodeConfig(t, home, `{
+		"permission": { "skill": { "tdd": "allow" } },
+		"policies": [{ "action": "skill.use", "resource": "tdd", "effect": "deny" }],
+	}`)
+
+	res, err := NewOpenCode(paths.New(home)).Read([]string{"tdd"})
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	if res.States["tdd"] != StateOff {
+		t.Errorf("state = %q, want off (a policies deny is a hard deny)", res.States["tdd"])
+	}
+}
+
+func TestOpenCodePolicyAllowDoesNotLiftPermissionDeny(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	writeOpenCodeConfig(t, home, `{
+		"permission": { "skill": { "tdd": "deny" } },
+		"policies": [{ "action": "skill.use", "resource": "tdd", "effect": "allow" }],
+	}`)
+
+	res, err := NewOpenCode(paths.New(home)).Read([]string{"tdd"})
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	if res.States["tdd"] != StateOff {
+		t.Errorf("state = %q, want off (a policies allow never grants access)", res.States["tdd"])
+	}
+}
+
 func TestOpenCodeMalformedConfigIsAnError(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "home")
 	writeOpenCodeConfig(t, home, `{"permission": {`)

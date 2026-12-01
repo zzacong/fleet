@@ -73,7 +73,7 @@ func TestOffRecordsStateAndWritesEachHarnessNativeOff(t *testing.T) {
 	}
 
 	// Each config carries its native off marker.
-	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"tdd": "deny"`) {
+	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"action": "skill.use"`) || !strings.Contains(body, `"resource": "tdd"`) {
 		t.Errorf("opencode config:\n%s", body)
 	}
 	if body := readFile(t, p.PiSettings()); !strings.Contains(body, "-skills/tdd/SKILL.md") {

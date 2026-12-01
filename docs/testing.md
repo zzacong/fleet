@@ -70,7 +70,7 @@ The three moves, in order:
 2. **Act** — call the seam method (`Project`, `Read`, `sync.Run`, `Adopt`…), never private helpers.
 3. **Assert** — the whole file's bytes, plus the report (`Changed` flips, `Flags` for what was deliberately left alone).
 
-To write an adapter test for a new harness, copy the pattern: a `run<Name>Project` helper, then one test per behavior — block appended, existing block flipped, satisfied disable stays quiet and untouched, enable removes fleet's entries, unmodeled shapes are flagged not touched. `opencode_write_test.go` shows the same suite for the harder JSONC case (dialect detection, comment preservation, foreign-rule flags).
+To write an adapter test for a new harness, copy the pattern: a `run<Name>Project` helper, then one test per behavior — block appended, existing block flipped, satisfied disable stays quiet and untouched, enable removes fleet's entries, unmodeled shapes are flagged not touched. `opencode_write_test.go` shows the same suite for the harder JSONC case (policy writes, legacy-rule migration, comment preservation, foreign-rule flags).
 
 ## Where each behavior is tested
 

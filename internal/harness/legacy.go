@@ -99,9 +99,9 @@ func CleanLegacy(p *paths.Paths, scope LegacyScope) ([]LegacyRemoval, error) {
 
 // CleanLegacy implements LegacyCleaner: it removes collection path entries
 // from opencode's `skills` config (the V1 `skills.paths` object and the V2
-// flat array) and fleet-shape exact-name deny rules from `permission.skill`
-// (V1) and `permissions` (V2) that name a current custom skill. User
-// source paths, non-fleet rule shapes, and untracked names stay.
+// flat array) and fleet-shape exact-name deny rules from `policies`,
+// `permission.skill` (V1), and `permissions` (V2) that name a current custom
+// skill. User source paths, non-fleet rule shapes, and untracked names stay.
 func (a *OpenCodeAdapter) CleanLegacy(scope LegacyScope) ([]LegacyRemoval, error) {
 	src, err := readConfig(a.home.OpenCodeConfig())
 	if err != nil {
@@ -169,7 +169,7 @@ func (a *OpenCodeAdapter) CleanLegacy(scope LegacyScope) ([]LegacyRemoval, error
 	}
 
 	// V2 fleet-shape deny rules in permissions: exactly the three-key shape
-	// fleet writes, selecting a custom skill.
+	// fleet wrote, selecting a custom skill.
 	if perms := root.Array("permissions"); perms != nil {
 		for i := perms.Len() - 1; i >= 0; i-- {
 			o := perms.ObjectItem(i)
@@ -181,6 +181,23 @@ func (a *OpenCodeAdapter) CleanLegacy(scope LegacyScope) ([]LegacyRemoval, error
 				continue
 			}
 			perms.Delete(i)
+			removed = append(removed, LegacyRemoval{Harness: OpenCode, Kind: legacyDisableEntry, Entry: name})
+		}
+	}
+
+	// Current policy denies for a custom are the same legacy off-entry: the
+	// custom's lever is its managed link, not a config rule.
+	if policies := root.Array("policies"); policies != nil {
+		for i := policies.Len() - 1; i >= 0; i-- {
+			o := policies.ObjectItem(i)
+			if o == nil {
+				continue
+			}
+			name, ok := o.String("resource")
+			if !ok || !scope.isCustomName(name) || !openCodeIsFleetPolicyDeny(o, name) {
+				continue
+			}
+			policies.Delete(i)
 			removed = append(removed, LegacyRemoval{Harness: OpenCode, Kind: legacyDisableEntry, Entry: name})
 		}
 	}

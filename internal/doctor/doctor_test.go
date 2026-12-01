@@ -943,8 +943,8 @@ func TestResolveRestoreReDisablesDrift(t *testing.T) {
 	if _, err := Resolve(p, c, false); err != nil {
 		t.Fatalf("Resolve(restore) error = %v", err)
 	}
-	if got := readFileT(t, p.OpenCodeConfig()); !strings.Contains(got, `"tdd": "deny"`) {
-		t.Errorf("config missing the restored deny:\n%s", got)
+	if got := readFileT(t, p.OpenCodeConfig()); !strings.Contains(got, `"action": "skill.use"`) || !strings.Contains(got, `"resource": "tdd"`) {
+		t.Errorf("config missing the restored policy deny:\n%s", got)
 	}
 }
 

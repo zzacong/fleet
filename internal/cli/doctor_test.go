@@ -315,8 +315,8 @@ func TestDoctorDriftConflictRestoreRediscables(t *testing.T) {
 	if !strings.Contains(out, `restored: opencode: disabled "tdd" (was on)`) {
 		t.Errorf("output missing the re-disable receipt:\n%s", out)
 	}
-	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"tdd": "deny"`) {
-		t.Errorf("config missing the restored deny:\n%s", body)
+	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"action": "skill.use"`) || !strings.Contains(body, `"resource": "tdd"`) {
+		t.Errorf("config missing the restored policy deny:\n%s", body)
 	}
 }
 

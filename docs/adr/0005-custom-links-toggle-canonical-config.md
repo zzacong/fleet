@@ -13,7 +13,7 @@ The split produced a bug. Pi's force-exclude entry (`-skills/<name>/SKILL.md`) i
 
 1. Every custom skill is exposed by one managed symlink per harness, in that harness's own skills directory, pointing at the skill directory in its custom home. The config-path writing seam is deleted: fleet no longer writes collection paths into OpenCode's or Pi's config. All six harnesses link customs.
 
-2. The toggle lever is source-aware, not harness-wide. On harnesses that link skills and scan the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob), a custom skill toggles by its managed link. `off` removes the link, `on` recreates it, and `ls` reports `absent` when the link is missing. A canonical-store skill keeps that harness's own config lever where one exists (OpenCode deny rule, Codex `[[skills.config]]`, Pi force-exclude) and stays an explicit no-op on Cursor and Bob.
+2. The toggle lever is source-aware, not harness-wide. On harnesses that link skills and scan the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob), a custom skill toggles by its managed link. `off` removes the link, `on` recreates it, and `ls` reports `absent` when the link is missing. A canonical-store skill keeps that harness's own config lever where one exists (OpenCode `skill.use` policy, Codex `[[skills.config]]`, Pi force-exclude) and stays an explicit no-op on Cursor and Bob.
 
 3. Claude Code is exempt. It is a linker but not a native canonical-store scanner, so every skill reaches it through a link and a link cannot distinguish a disabled custom from an absent one. Claude Code keeps `skillOverrides` for both custom and canonical skills.
 
