@@ -88,7 +88,7 @@ func TestSyncRepairsRecordedDisablesAndReportsThem(t *testing.T) {
 
 	// The drift is actually repaired: each config carries its own native
 	// off marker.
-	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"tdd": "deny"`) {
+	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"action": "skill.use"`) || !strings.Contains(body, `"resource": "tdd"`) {
 		t.Errorf("opencode config not repaired:\n%s", body)
 	}
 	if body := readFile(t, p.PiSettings()); !strings.Contains(body, "-skills/tdd/SKILL.md") {
@@ -140,7 +140,7 @@ func TestSyncRepairsWhatAHandRunSkillsCLIDisturbs(t *testing.T) {
 	if !strings.Contains(out, `sync: opencode: disabled "tdd" (was on)`) {
 		t.Errorf("output missing the re-disable:\n%s", out)
 	}
-	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"tdd": "deny"`) {
+	if body := readFile(t, p.OpenCodeConfig()); !strings.Contains(body, `"action": "skill.use"`) || !strings.Contains(body, `"resource": "tdd"`) {
 		t.Errorf("opencode config not re-projected:\n%s", body)
 	}
 	if _, err := os.Lstat(filepath.Join(p.OpenCodeSkills(), "tdd")); !os.IsNotExist(err) {

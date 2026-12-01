@@ -56,6 +56,24 @@ func TestOpenCodeCleanLegacyLeavesNonDenyCustomRules(t *testing.T) {
 	}
 }
 
+func TestOpenCodeCleanLegacyRemovesPolicyCustomDeny(t *testing.T) {
+	// A custom's lever is its managed link, so a fleet-shape policy deny
+	// left for it is a legacy disable entry and goes.
+	p := paths.New(filepath.Join(t.TempDir(), "home"))
+	writeHarnessFile(t, p.OpenCodeConfig(), `{"policies": [{"action": "skill.use", "resource": "my-notes", "effect": "deny"}]}`)
+
+	removed, err := NewOpenCode(p).CleanLegacy(legacyScope("/repo/skills"))
+	if err != nil {
+		t.Fatalf("CleanLegacy() error = %v", err)
+	}
+	if len(removed) != 1 || removed[0].Entry != "my-notes" || removed[0].Kind != legacyDisableEntry {
+		t.Errorf("removed = %+v, want one disable entry for my-notes", removed)
+	}
+	if got := readHarnessFile(t, p.OpenCodeConfig()); strings.Contains(got, "my-notes") {
+		t.Errorf("policy deny survived:\n%s", got)
+	}
+}
+
 func TestCodexCleanLegacyLeavesEnabledBlocks(t *testing.T) {
 	// enabled = true is not a fleet off-entry, so it stays.
 	p := paths.New(filepath.Join(t.TempDir(), "home"))
