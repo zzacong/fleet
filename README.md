@@ -109,12 +109,14 @@ source <(fleet completion zsh)   # also: bash, fish, powershell
 
 ## Development
 
+Requires Go (see `go.mod`), Node ≥22.18, and pnpm 12. pnpm is the single
+entrypoint for every task.
+
 ```sh
-pnpm run check    # fmt-check + lint + typecheck + Go lint/test — single entrypoint
-pnpm run check:ci # lint + typecheck + Go lint/test — what CI runs (no fmt)
-pnpm run fmt      # oxfmt + prettier (JS/TS/MD/Astro)
-just fmt          # gofumpt (Go only)
-just build        # bin/fleet, version stamped from git
+pnpm run build    # bin/fleet, version stamped from git, + the docs site
+pnpm run check    # fmt-check + lint + typecheck + Go tests
+pnpm run check:ci # lint + typecheck + Go tests — what CI runs (no fmt checks)
+pnpm run fmt      # oxfmt + prettier + gofumpt
 ```
 
 The [architecture overview](docs/architecture.md) explains how the core fits together, and the [testing guide](docs/testing.md) covers the injected-home rule every test follows.

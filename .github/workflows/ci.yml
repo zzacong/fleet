@@ -16,7 +16,7 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Same version the justfile's lint recipe expects locally.
+      # v2.x: `.golangci.yml` is `version: "2"`.
       - name: Install golangci-lint
         run: |
           curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.15.0
@@ -28,17 +28,11 @@ jobs:
           cache: true
           require-lockfile: true
 
-      # Pinned to the version installed locally; the justfile's recipes need
-      # no newer features.
-      - uses: extractions/setup-just@v4
-        with:
-          just-version: 1.58.0
-
       - name: lint · typecheck · test
         run: pnpm run check:ci
 
-      - name: Build
-        run: just build
+      - name: Build binary
+        run: pnpm run build:bin
 
-      - name: Build docs (Starlight)
-        run: pnpm --filter www build
+      - name: Build docs site
+        run: pnpm run build:www
