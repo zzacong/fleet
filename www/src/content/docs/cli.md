@@ -34,7 +34,7 @@ Keys:
 | `?`               | help overlay                                                           |
 | `q`, `ctrl+c`     | quit (`q` is text while the filter holds input)                        |
 
-Cells read `●` on, `○` off, `-` absent. Columns for Grok Build (Cursor) and IBM Bob render faint with a `!` in the header: they have no config off switch, so a stored skill can't be toggled there. A custom skill can — its managed link is the toggle — so its cell shows the real state. Empty columns are abbreviated in the header (`oc`, `cx`, `cl`, `gb`, `ag`, `gr`), keyed in the help overlay.
+Cells read `●` on, `○` off, `-` absent. Columns for Grok Build (Cursor) and IBM Bob render faint with a `!` in the header: they have no config off switch, so a stored skill can't be toggled there. A custom skill can — its managed link is the toggle — so its cell shows the real state. Empty columns are abbreviated in the header (`oc`, `cx`, `cl`, `gb`, `agy`, `gr`), keyed in the help overlay.
 
 `u` is the one-key update-all: it runs the same wrapped `skills update -g -y` the [update verb](#fleet-skill-update) runs, then sync, then reloads the matrix so the new badges and states show. `U` does the same for the selected skill only (`skills update -g -y <skill>`). A busy line takes over while either runs, the outcome notice reports fleet's own post-run state — the store scan and lockfile, never the skills CLI's prose — and a failed run shows the CLI's captured output raw.
 

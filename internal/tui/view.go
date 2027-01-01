@@ -41,7 +41,7 @@ var harnessAbbrev = map[string]string{
 	"codex":       "cx",
 	"claude":      "cl",
 	"cursor":      "gb",
-	"antigravity": "ag",
+	"antigravity": "agy",
 	"grok":        "gr",
 }
 
