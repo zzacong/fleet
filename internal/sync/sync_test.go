@@ -18,12 +18,14 @@ func fakeHome(t *testing.T, harnesses ...string) *paths.Paths {
 	t.Helper()
 	p := paths.New(filepath.Join(t.TempDir(), "home"))
 	dirs := map[string]string{
-		"opencode": p.OpenCodeDir(),
-		"pi":       p.PiDir(),
-		"codex":    p.CodexDir(),
-		"claude":   p.ClaudeDir(),
-		"cursor":   p.CursorDir(),
-		"bob":      p.BobDir(),
+		"opencode":    p.OpenCodeDir(),
+		"pi":          p.PiDir(),
+		"codex":       p.CodexDir(),
+		"claude":      p.ClaudeDir(),
+		"cursor":      p.CursorDir(),
+		"bob":         p.BobDir(),
+		"antigravity": p.AntigravityConfigDir(),
+		"grok":        p.GrokDir(),
 	}
 	for _, h := range harnesses {
 		if err := os.MkdirAll(dirs[h], 0o755); err != nil {
@@ -186,6 +188,55 @@ func TestRunNeverWritesCustomOffEntriesOnNativeScanners(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, "my-notes")); !os.IsNotExist(err) {
 			t.Errorf("custom link in %s survived the disable", dir)
 		}
+	}
+}
+
+func TestRunProjectsAntigravityAndGrok(t *testing.T) {
+	p := fakeHome(t, "antigravity", "grok")
+	collection := filepath.Join(t.TempDir(), "team", "skills")
+	trackDirs(t, p, collection)
+	writeFile(t, filepath.Join(collection, "my-notes", "SKILL.md"), "---\nname: my-notes\ndescription: notes\n---\n")
+	writeFile(t, filepath.Join(p.SkillsStore(), "tdd", "SKILL.md"), "---\nname: tdd\ndescription: tdd\n---\n")
+
+	// Both harnesses start with the custom linked.
+	for _, dir := range []string{p.AntigravitySkills(), p.GrokSkills()} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(collection, "my-notes"), filepath.Join(dir, "my-notes")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	st, _ := state.Load(p.FleetStateFile())
+	for _, h := range []string{"antigravity", "grok"} {
+		st.SetDisabled("tdd", h)
+		st.SetDisabled("my-notes", h)
+	}
+	if err := state.Save(p.FleetStateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(p); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	// Antigravity: canonical disable in skills.json; custom toggles by
+	// link so no exclude entry and the link is gone.
+	if got := readFile(t, p.AntigravityManifest()); !strings.Contains(got, `"tdd"`) || strings.Contains(got, "my-notes") {
+		t.Errorf("antigravity manifest = %s, want only tdd excluded", got)
+	}
+	if _, err := os.Lstat(filepath.Join(p.AntigravitySkills(), "my-notes")); !os.IsNotExist(err) {
+		t.Error("antigravity custom link survived the disable")
+	}
+
+	// Grok: config lever covers both custom and canonical; the custom link
+	// stays because compat scanners make link removal unreliable.
+	body := readFile(t, p.GrokConfig())
+	if !strings.Contains(body, "tdd") || !strings.Contains(body, "my-notes") {
+		t.Errorf("grok config = %s, want both skills disabled", body)
+	}
+	if _, err := os.Lstat(filepath.Join(p.GrokSkills(), "my-notes")); err != nil {
+		t.Errorf("grok custom link removed despite config lever: %v", err)
 	}
 }
 

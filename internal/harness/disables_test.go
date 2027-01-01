@@ -38,7 +38,7 @@ func emptyHome(t *testing.T) *paths.Paths {
 	t.Helper()
 	home := t.TempDir()
 	p := paths.New(home)
-	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir()} {
+	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir(), p.AntigravityAppDir(), p.GrokDir()} {
 		if err := mkdir(dir); err != nil {
 			t.Fatal(err)
 		}
@@ -118,6 +118,25 @@ func TestDisablesClaudeOffOverridesOnly(t *testing.T) {
 	got := disablesFor(t, p, NewClaude(p))
 	if want := []string{"off-one"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Disables = %v, want %v", got, want)
+	}
+}
+
+func TestDisablesAntigravityAndGrok(t *testing.T) {
+	p := emptyHome(t)
+	writeConfig(t, p.AntigravityManifest(), `{"exclude": ["ant-off", "also-off"]}`)
+	writeConfig(t, p.GrokConfig(), "[skills]\ndisabled = [\"grok-off\", \"also-off\"]\n")
+
+	if got, want := disablesFor(t, p, NewAntigravity(p)), []string{"also-off", "ant-off"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("antigravity Disables = %v, want %v", got, want)
+	}
+	if got, want := exactDisablesFor(t, p, NewAntigravity(p)), []string{"also-off", "ant-off"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("antigravity ExactDisables = %v, want %v", got, want)
+	}
+	if got, want := disablesFor(t, p, NewGrok(p)), []string{"also-off", "grok-off"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("grok Disables = %v, want %v", got, want)
+	}
+	if got, want := exactDisablesFor(t, p, NewGrok(p)), []string{"also-off", "grok-off"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("grok ExactDisables = %v, want %v", got, want)
 	}
 }
 

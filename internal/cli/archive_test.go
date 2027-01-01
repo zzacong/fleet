@@ -144,6 +144,34 @@ func TestArchiveKeepsOtherClaudeOverridesAndValues(t *testing.T) {
 	}
 }
 
+func TestArchiveClearsGrokDisabledEntry(t *testing.T) {
+	p := harnessHome(t)
+	if err := os.MkdirAll(p.GrokDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.GrokConfig(), []byte("model = \"grok\"\n\n[skills]\npaths = [\"~/team\"]\ndisabled = [\"keep-me\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	collection := filepath.Join(t.TempDir(), "customs")
+	writeSkillDir(t, collection, "alpha", "Alpha.")
+	if _, _, err := runAddDir(t, p, collection); err != nil {
+		t.Fatalf("add-dir: %v", err)
+	}
+	runToggle(t, p, "off", "alpha", "--harness", "grok")
+	if body := readFile(t, p.GrokConfig()); !strings.Contains(body, `"alpha"`) {
+		t.Fatalf("grok config missing alpha disable:\n%s", body)
+	}
+
+	if _, err := runArchive(t, p, "alpha"); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+
+	want := "model = \"grok\"\n\n[skills]\npaths = [\"~/team\"]\ndisabled = [\"keep-me\"]\n"
+	if got := readFile(t, p.GrokConfig()); got != want {
+		t.Errorf("grok config =\n%q\nwant\n%q", got, want)
+	}
+}
+
 // readClaudeSettings decodes ~/.claude/settings.json into its top-level keys.
 func readClaudeSettings(t *testing.T, p *paths.Paths) map[string]json.RawMessage {
 	t.Helper()

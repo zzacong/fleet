@@ -5,20 +5,22 @@ description: Files touched, written shapes, limitations.
 
 # Per-harness reference
 
-Fleet targets six harnesses. Each section states exactly which files fleet touches, what it writes, what it never touches, and where the harness's own limits show up. Vocabulary follows [GLOSSARY.md](https://github.com/zzacong/fleet/blob/main/GLOSSARY.md): the canonical store is `~/.agents/skills`, customs live in the tracked collection dirs (the `skillsDirs` list) and the fleet-home fallback `~/.config/fleet/skills`, the state file is fleet's source of truth, and sync projects that state into each harness's config.
+Fleet targets eight harnesses. Each section states exactly which files fleet touches, what it writes, what it never touches, and where the harness's own limits show up. Vocabulary follows [GLOSSARY.md](https://github.com/zzacong/fleet/blob/main/GLOSSARY.md): the canonical store is `~/.agents/skills`, customs live in the tracked collection dirs (the `skillsDirs` list) and the fleet-home fallback `~/.config/fleet/skills`, the state file is fleet's source of truth, and sync projects that state into each harness's config.
 
 ## Overview
 
-| Harness     | Detected by          | Config fleet writes                 | Canonical-store disable mechanism          | Custom skills reach it via                    | Custom toggle    |
-| ----------- | -------------------- | ----------------------------------- | ------------------------------------------ | --------------------------------------------- | ---------------- |
-| OpenCode    | `~/.config/opencode` | `~/.config/opencode/opencode.jsonc` | `skill.use` hard-deny policy               | managed link into `~/.config/opencode/skills` | managed link     |
-| Pi          | `~/.pi`              | `~/.pi/agent/settings.json`         | force-exclude entry in the `skills` array  | managed link into `~/.pi/agent/skills`        | managed link     |
-| Codex       | `~/.codex`           | `~/.codex/config.toml`              | `[[skills.config]]` with `enabled = false` | managed link into `~/.codex/skills`           | managed link     |
-| Claude Code | `~/.claude`          | `~/.claude/settings.json`           | `skillOverrides: {"<name>": "off"}`        | managed link into `~/.claude/skills`          | `skillOverrides` |
-| Cursor      | `~/.cursor`          | none                                | none (no-op)                               | managed link into `~/.cursor/skills`          | managed link     |
-| IBM Bob     | `~/.bob`             | none                                | none (no-op)                               | managed link into `~/.bob/skills`             | managed link     |
+| Harness             | Detected by                                  | Config fleet writes                 | Canonical-store disable mechanism          | Custom skills reach it via                    | Custom toggle       |
+| ------------------- | -------------------------------------------- | ----------------------------------- | ------------------------------------------ | --------------------------------------------- | ------------------- |
+| OpenCode            | `~/.config/opencode`                         | `~/.config/opencode/opencode.jsonc` | `skill.use` hard-deny policy               | managed link into `~/.config/opencode/skills` | managed link        |
+| Pi                  | `~/.pi`                                      | `~/.pi/agent/settings.json`         | force-exclude entry in the `skills` array  | managed link into `~/.pi/agent/skills`        | managed link        |
+| Codex               | `~/.codex`                                   | `~/.codex/config.toml`              | `[[skills.config]]` with `enabled = false` | managed link into `~/.codex/skills`           | managed link        |
+| Claude Code         | `~/.claude`                                  | `~/.claude/settings.json`           | `skillOverrides: {"<name>": "off"}`        | managed link into `~/.claude/skills`          | `skillOverrides`    |
+| Grok Build (Cursor) | `~/.cursor`                                  | none                                | none (no-op)                               | managed link into `~/.cursor/skills`          | managed link        |
+| IBM Bob             | `~/.bob`                                     | none                                | none (no-op)                               | managed link into `~/.bob/skills`             | managed link        |
+| Antigravity         | `~/.gemini/antigravity*`, `~/.gemini/config` | `~/.gemini/config/skills.json`      | top-level `exclude` name                   | managed link into `~/.gemini/config/skills`   | managed link        |
+| Grok Build TUI      | `~/.grok`                                    | `~/.grok/config.toml`               | `[skills] disabled` name                   | managed link into `~/.grok/skills`            | `[skills] disabled` |
 
-A harness counts as installed when its config directory exists — the same probe the `skills` CLI uses. Commands act only on managed harnesses: installed ones you have not hidden with `fleet harness hide`. `fleet harness ls` shows all six with their installed state, hidden mark, config directory, and whether fleet can write a per-skill off switch into their config.
+A harness counts as installed when its config directory exists (Antigravity is a union of its App, IDE, CLI, and shared config signals) — the same probe the `skills` CLI uses. Commands act only on managed harnesses: installed ones you have not hidden with `fleet harness hide`. `fleet harness ls` shows all eight with their installed state, hidden mark, config directory, and whether fleet can write a per-skill off switch into their config.
 
 What fleet never touches, for every harness:
 
@@ -29,7 +31,7 @@ What fleet never touches, for every harness:
 
 Every harness reaches custom skills through one managed link per skill in its own skills directory, pointing at the skill directory in its custom home. Those directories also get redundant-link removal on harnesses that scan the canonical store natively. Sync never removes tracked-collection or fallback links. Details below.
 
-The custom toggle column is the source-aware rule. On OpenCode, Codex, Pi, Cursor, and Bob, which link skills and scan the canonical store natively, a custom skill's managed link is its enable/disable lever. A canonical-store skill has no link there and keeps that harness's own config lever. Claude Code is the exception: it links skills but does not scan the canonical store, so it toggles every skill through `skillOverrides`.
+The custom toggle column is the source-aware rule. On OpenCode, Codex, Pi, Grok Build (Cursor), IBM Bob, and Antigravity, which link skills and scan the canonical store natively, a custom skill's managed link is its enable/disable lever. A canonical-store skill has no link there and keeps that harness's own config lever where one exists. Claude Code toggles every skill through `skillOverrides` because it does not scan the canonical store; Grok Build TUI also toggles every skill through `[skills] disabled` because its compatibility scanners read Cursor and Claude skill directories, so removing only its own link would not reliably hide a custom.
 
 ## OpenCode
 
@@ -114,13 +116,15 @@ The skills CLI's own store links in `~/.claude/skills` are load-bearing (they ar
 
 **Custom skills** get a managed link pointing inside the adopt destination, the same mechanism every harness uses. Claude Code is the exception to the link-toggle rule: it links skills but does not scan the canonical store, so its link is discovery only and both custom and canonical skills toggle through `skillOverrides`.
 
-## Cursor
+## Grok Build (Cursor)
 
-**Config written:** none. Cursor reads `~/.agents/skills` natively (documented) and has no config-level per-skill disable. The only documented lever, the `disable-model-invocation` frontmatter flag, would cross-talk with Pi and Claude Code, so per-skill disable for Cursor is out of scope. A stored skill therefore reads as `on` and toggles for it are explicit no-ops; the TUI marks the column `cursor!`.
+Cursor was renamed **Grok Build** on November 30, 2026. The desktop app kept its config directory, so fleet's harness ID stays `cursor` and its paths are unchanged; the Terminal UI is a separate harness below.
 
-**Custom skills** get a managed link in `~/.cursor/skills` pointing inside the adopt destination (symlinks supported since IDE 2.5 / CLI 2026.02.27). That link is Cursor's only path to a custom, so it is also the toggle: `fleet skill off <custom>` removes it (Cursor then reports the custom `absent`), `fleet skill on <custom>` restores it, and sync never recreates a hidden link.
+**Config written:** none. Grok Build reads `~/.agents/skills` natively (documented) and has no config-level per-skill disable. The only documented lever, the `disable-model-invocation` frontmatter flag, would cross-talk with Pi and Claude Code, so per-skill disable for the desktop app is out of scope. A stored skill therefore reads as `on` and toggles for it are explicit no-ops; the TUI marks the column `gb!`.
 
-**Never touched:** any Cursor config file, ever. Redundant store links in `~/.cursor/skills` are removed by sync, since Cursor scans the canonical store natively.
+**Custom skills** get a managed link in `~/.cursor/skills` pointing inside the adopt destination (symlinks supported since IDE 2.5 / CLI 2026.02.27). That link is the desktop app's only path to a custom, so it is also the toggle: `fleet skill off <custom>` removes it (Grok Build then reports the custom `absent`), `fleet skill on <custom>` restores it, and sync never recreates a hidden link.
+
+**Never touched:** any `~/.cursor` config file, ever. Redundant store links in `~/.cursor/skills` are removed by sync, since Grok Build scans the canonical store natively.
 
 ## IBM Bob
 
@@ -130,12 +134,53 @@ The skills CLI's own store links in `~/.claude/skills` are load-bearing (they ar
 
 **Redundant links here are a judgment call:** the `skills` CLI auto-creates store links in `~/.bob/skills`, which double-cover skills Bob already sees through the canonical store. Sync removes those (a user decision, locked in the spec) while managed custom-home links for custom skills stay — they point outside the store, so they are never classified as redundant. A disabled custom's link is removed by sync instead.
 
+## Antigravity
+
+**Detected by:** any of `~/.gemini/antigravity` (App), `~/.gemini/antigravity-ide`, `~/.gemini/antigravity-cli`, `~/.gemini/config`, or its shared signals `~/.gemini/config/skills` and `~/.gemini/config/config.json`. `~/.gemini` or `~/.gemini/skills` alone is Gemini CLI, not Antigravity. One adapter covers all three surfaces because they share `~/.gemini/config`.
+
+**File:** `~/.gemini/config/skills.json` (strict JSON — comments are rejected).
+
+**What a canonical-store disable writes.** The skill name in the manifest's top-level `exclude` array:
+
+```json
+{ "exclude": ["tdd"] }
+```
+
+The file is created only when a disable needs writing. **Enable** removes exact-name strings for the skill and drops the `exclude` key once the array is empty. Existing `entries`, `inherits`, unknown keys, key order, and formatting survive untouched.
+
+**Custom skills** get a managed link in `~/.gemini/config/skills` — the one personal skills directory the App, IDE, and CLI all read — pointing inside the adopt destination. Antigravity scans `~/.agents/skills` natively, so customs reach it only through that link and the link is the custom's toggle: `off` removes it, `on` recreates it, and `ls` reports the custom `absent` while missing.
+
+**Never touched:** `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills`, any workspace `.agents` directory, and any config content fleet doesn't own. Redundant store links in `~/.gemini/config/skills` are removed by sync because Antigravity scans the canonical store natively.
+
+**Limitations:** the Antigravity CLI's extra directories (`~/.gemini/antigravity-cli/skills` and `~/.gemini/skills`) take priority over shared paths, and manifest `exclude` lists cannot hide skills there. Fleet never reads or writes those directories. Top-level `exclude` matches exact names (no wildcards); exclusions inside an `entries` object are not global disables and are left untouched.
+
+## Grok Build TUI
+
+**Detected by:** `~/.grok`.
+
+**File:** `~/.grok/config.toml` (TOML — comments and unknown keys allowed).
+
+**What a disable writes.** A name in the `[skills]` table's `disabled` array:
+
+```toml
+[skills]
+disabled = ["tdd"]
+```
+
+The whole user config is otherwise preserved; other keys in `[skills]` (`paths`, `ignore`) and other tables stay byte for byte. **Enable** removes exact names and drops the `disabled` line when the array empties, removing the `[skills]` table too if nothing else remains. Fleet only edits a single-line string array; a multi-line or non-string `disabled` is still read as disabled but flagged, never reformatted.
+
+**Custom skills** get a managed link in `~/.grok/skills`, pointing inside the adopt destination. Unlike the other native scanners, Grok Build TUI toggles customs through `[skills] disabled` rather than by removing the link: its default compatibility scanners also read `~/.cursor/skills` and `~/.claude/skills`, so a custom skill disabled only by unlinking `~/.grok/skills` would remain visible there. The link stays in place as discovery only.
+
+**Never touched:** `[skills] ignore` (path exclusions are flagged, not edited), `[skills] paths`, `[compat.*]` settings, and every config line outside fleet's `disabled` array. Redundant store links in `~/.grok/skills` are removed by sync, since the TUI scans `~/.agents/skills` natively.
+
+**Limitations:** the TUI also reads `~/.agents/skills` and plugin skills; fleet disables skills by name, so a plugin skill with the same name as a disabled skill can be affected. `ignore` hides paths completely and is not part of fleet's state.
+
 ## States across harnesses
 
 `fleet skill ls` and `--json` report one of three states per skill and harness:
 
 - `on` — the harness discovers the skill and nothing disables it
 - `off` — the harness discovers the skill but its config disables it
-- `absent` — the harness cannot discover the skill at all (Claude Code with no link; a native-scanning harness, OpenCode, Codex, Pi, Cursor, or Bob, for a custom skill whose managed link was removed); the table shows `-`
+- `absent` — the harness cannot discover the skill at all (Claude Code with no link; a native-scanning link-toggle harness — OpenCode, Codex, Pi, Grok Build (Cursor), IBM Bob, or Antigravity — for a custom skill whose managed link was removed); the table shows `-`
 
-On a native-scanning harness a custom skill never reports `off`: its managed link is the only path, so it reads `on` when linked and `absent` when removed. A canonical-store skill there can still read `off` from the harness's own config. Claude Code reports `on`/`off` from `skillOverrides` for every skill. The `absent` reading is only correct when the state records the disable — `fleet skill doctor` reports drift when a custom is enabled (or disabled) in the state but its managed link disagrees, and the next sync resolves it.
+On a native-scanning link-toggle harness a custom skill never reports `off`: its managed link is the only path, so it reads `on` when linked and `absent` when removed. A canonical-store skill there can still read `off` from the harness's own config. Claude Code reports `on`/`off` from `skillOverrides` for every skill, and Grok Build TUI reports `on`/`off` from `[skills] disabled` for every skill. The `absent` reading is only correct when the state records the disable — `fleet skill doctor` reports drift when a custom is enabled (or disabled) in the state but its managed link disagrees, and the next sync resolves it.

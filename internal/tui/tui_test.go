@@ -33,7 +33,7 @@ func tuiHome(t *testing.T) *paths.Paths {
 	writeSkillDir(t, p.SkillsStore(), "tdd", "Red-green-refactor workflow for tests.")
 	writeSkillDir(t, p.SkillsStore(), "git-helper", "Wraps common git workflows.")
 	writeSkillDir(t, collection, "my-notes", "Personal note-taking conventions.")
-	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir()} {
+	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir(), p.AntigravityAppDir(), p.GrokDir()} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -665,7 +665,7 @@ func TestViewCarriesBannerStatusAndHelp(t *testing.T) {
 	// The help overlay carries the column abbreviation key and the
 	// limitation notes.
 	help := quiet.helpOverlay()
-	if !strings.Contains(help, "oc = opencode") || !strings.Contains(help, "cx = codex") {
+	if !strings.Contains(help, "oc = OpenCode") || !strings.Contains(help, "cx = Codex") || !strings.Contains(help, "gb = Grok Build (Cursor)") {
 		t.Error("help missing the column abbreviation legend")
 	}
 	if !strings.Contains(help, "no config off switch") {
@@ -841,7 +841,7 @@ func TestStagingACustomSkillOnBobsCellTogglesTheLink(t *testing.T) {
 
 	// An absent custom cell stages back on, recreating the link.
 	m = selectSkill(m, "my-notes")
-	m = moveRight(m, colBob)
+	m.col = colBob
 	m = sendKey(m, keySpace)
 	m2, cmd = m.Update(keyEnter)
 	m = m2.(model)
