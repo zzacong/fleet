@@ -34,7 +34,7 @@ Keys:
 | `?`               | help overlay                                                           |
 | `q`, `ctrl+c`     | quit (`q` is text while the filter holds input)                        |
 
-Cells read `●` on, `○` off, `-` absent. Columns for Cursor and Bob render faint with a `!` in the header: they have no config off switch, so a stored skill can't be toggled there. A custom skill can — its managed link is the toggle — so its cell shows the real state.
+Cells read `●` on, `○` off, `-` absent. Columns for Grok Build (Cursor) and IBM Bob render faint with a `!` in the header: they have no config off switch, so a stored skill can't be toggled there. A custom skill can — its managed link is the toggle — so its cell shows the real state. Empty columns are abbreviated in the header (`oc`, `cx`, `cl`, `gb`, `agy`, `gr`), keyed in the help overlay.
 
 `u` is the one-key update-all: it runs the same wrapped `skills update -g -y` the [update verb](#fleet-skill-update) runs, then sync, then reloads the matrix so the new badges and states show. `U` does the same for the selected skill only (`skills update -g -y <skill>`). A busy line takes over while either runs, the outcome notice reports fleet's own post-run state — the store scan and lockfile, never the skills CLI's prose — and a failed run shows the CLI's captured output raw.
 
@@ -83,7 +83,16 @@ $ fleet skill ls --json
 
 ```json
 {
-  "harnesses": ["opencode", "pi", "codex", "claude", "cursor", "bob"],
+  "harnesses": [
+    "opencode",
+    "pi",
+    "codex",
+    "claude",
+    "cursor",
+    "bob",
+    "antigravity",
+    "grok"
+  ],
   "skills": [
     {
       "name": "tdd",
@@ -100,7 +109,9 @@ $ fleet skill ls --json
         "codex": "on",
         "claude": "absent",
         "cursor": "on",
-        "bob": "on"
+        "bob": "on",
+        "antigravity": "on",
+        "grok": "on"
       },
       "outdated": null
     }
@@ -119,7 +130,7 @@ $ fleet skill ls --json
 fleet skill off <name> [--harness <harness>]...
 ```
 
-Disables a skill: records the toggle in the state file, then sync projects it into each harness. A canonical-store skill becomes that harness's own config off-entry where one exists; a custom skill on a native-scanning harness (OpenCode, Codex, Pi, Cursor, Bob) becomes a removed managed link. The skill's files stay where they are, so a stored skill keeps updating and a custom skill stays in its collection.
+Disables a skill: records the toggle in the state file, then sync projects it into each harness. A canonical-store skill becomes that harness's own config off-entry where one exists; a custom skill on a native-scanning link-toggle harness (OpenCode, Codex, Pi, Cursor, Bob, Antigravity) becomes a removed managed link. On Grok Build TUI both custom and canonical skills become a `[skills] disabled` entry because its compat scanners see other harnesses' skill dirs. The skill's files stay where they are, so a stored skill keeps updating and a custom skill stays in its collection.
 
 ```sh
 $ fleet skill off tdd
@@ -131,9 +142,9 @@ skill: bob: no per-skill disable mechanism — disable "tdd" is a no-op
 ```
 
 - The outcome is one line per harness (`skill: opencode: disabled "tdd"`). On a terminal the `skill:` prefix is dim, the harness cyan, the verb green.
-- Without `--harness`, every managed harness is targeted: installed and not hidden. `--harness` is repeatable and takes a harness ID: `opencode`, `pi`, `codex`, `claude`, `cursor`, `bob`. Naming a hidden harness fails with the `fleet harness unhide` hint.
-- Cursor and Bob have no config per-skill disable. For a stored skill there is no lever at all, so toggling prints the no-op line and records nothing. A custom skill is different: their managed link (in `~/.cursor/skills` / `~/.bob/skills`) is the only path to it, so `off` removes that link and `on` restores it. The state file remembers the choice and sync never recreates a hidden link. `ls` then reports the custom `absent` for that harness.
-- OpenCode, Codex, and Pi use the same link lever for a custom skill, because they link skills and scan the canonical store natively. `off` removes the managed link and `on` recreates it, and no config off-entry is written for a custom. Their config lever (OpenCode `skill.use` policy, Codex `[[skills.config]]`, Pi force-exclude) still applies to canonical-store skills. Claude Code is the exception: it links skills but does not scan the store, so it toggles both custom and canonical skills through `skillOverrides`.
+- Without `--harness`, every managed harness is targeted: installed and not hidden. `--harness` is repeatable and takes a harness ID: `opencode`, `pi`, `codex`, `claude`, `cursor`, `bob`, `antigravity`, `grok`. Naming a hidden harness fails with the `fleet harness unhide` hint.
+- Grok Build (Cursor) and IBM Bob have no config per-skill disable. For a stored skill there is no lever at all, so toggling prints the no-op line and records nothing. A custom skill is different: their managed link (in `~/.cursor/skills` / `~/.bob/skills`) is the only path to it, so `off` removes that link and `on` restores it. The state file remembers the choice and sync never recreates a hidden link. `ls` then reports the custom `absent` for that harness.
+- OpenCode, Codex, Pi, and Antigravity use the same link lever for a custom skill, because they link skills and scan the canonical store natively. `off` removes the managed link and `on` recreates it, and no config off-entry is written for a custom. Their config lever (OpenCode `skill.use` policy, Codex `[[skills.config]]`, Pi force-exclude, Antigravity `skills.json` `exclude`) still applies to canonical-store skills. Claude Code toggles both custom and canonical skills through `skillOverrides`. Grok Build TUI toggles both through `[skills] disabled` (its compat scanners make link removal unreliable) and keeps the managed link for discovery.
 - A harness where something else overrode the write (a foreign config entry that keeps the skill enabled) is left out of the outcome list; its flag line prints instead — `sync: codex/tdd: a skills.config entry fleet doesn't manage overrides fleet's disable — left alone`.
 - Sync runs as part of the command and reports real repairs it made beyond the toggle: custom links, redundant-link removals, the one-time legacy cleanup, and drift fixes print as `sync:` lines. Ambient findings about other skills (untracked config disables, foreign rules) stay out of the report; `fleet skill sync` and `fleet skill doctor` are where they are listed.
 - The name must exist in the canonical store or a custom home (a tracked collection or the fleet-home fallback). Disabling a typo would silently record state, so it fails loudly:
@@ -152,7 +163,7 @@ skill: bob: no per-skill disable mechanism — disable "tdd" is a no-op
 fleet skill on <name> [--harness <harness>]...
 ```
 
-Re-enables a skill by removing fleet's disable entries. Same targeting rules as `off`. For a custom skill disabled on a native-scanning harness (OpenCode, Codex, Pi, Cursor, Bob), it recreates the managed link the disable removed.
+Re-enables a skill by removing fleet's disable entries. Same targeting rules as `off`. For a custom skill disabled on a native-scanning link-toggle harness (OpenCode, Codex, Pi, Cursor, Bob, Antigravity), it recreates the managed link the disable removed. On Claude Code and Grok Build TUI it removes the config off-entry instead.
 
 ```sh
 $ fleet skill on tdd --harness codex
@@ -235,7 +246,7 @@ remove-dir: codex: unlinked "my-notes" → ~/Developer/projects/agent-skills/ski
 - `~` expands and a relative path resolves exactly like `add-dir`. The path is unlisted from `skillsDirs` — order of the rest preserved — with the disk untouched.
 - A tracked path that is missing from disk still unlists cleanly, so a hand-deleted directory cannot wedge the config.
 - An untracked path fails listing the tracked dirs (`remove-dir: "<path>" is not tracked: tracked dirs:` then one `- <path>` line each, or `no dirs are tracked`), so a typo never silently succeeds.
-- After the unlink every managed link resolving under the dir is removed from all six harnesses, then sync runs. The headline (`remove-dir: removed "<path>"`) prints, then one line per unlinked managed link; on a terminal the `remove-dir:` prefix is dim, the verb green, harness names cyan.
+- After the unlink every managed link resolving under the dir is removed from all managed harnesses, then sync runs. The headline (`remove-dir: removed "<path>"`) prints, then one line per unlinked managed link; on a terminal the `remove-dir:` prefix is dim, the verb green, harness names cyan.
 - There is no bare mode: `remove-dir` always takes the path, since it addresses a directory by path only, never by a derived name.
 
 ## fleet skill archive
@@ -259,7 +270,7 @@ archive: codex: unlinked "my-notes" → ~/Developer/projects/agent-skills/skills
 - **Ignored by `ls` and doctor.** The archived folder is not scanned, so archived skills never appear in `ls` and never show up in doctor as missing or unlinked.
 - **Claude's override.** Fleet's `skillOverrides` entry for the skill is removed from Claude Code's config only when it holds fleet's `off` marker. Any other value stays, so a future skill with the same name is not silently disabled.
 - **Refusals.** Every refusal leaves the disk and the state file untouched. See the error table for the messages. Archive refuses a name with no custom copy, an installed skill, a custom copy that shadows a canonical skill, a name already in `archived/`, and, in the CLI only, a name that matches more than one custom copy. The ambiguity error lists each path, since archive never picks a copy you didn't name.
-- **Nothing partial.** Archive parses the state file and Claude's settings before it moves anything. A refusal, an unreadable Claude settings file, or a failed move leaves the folder, the links, and the state exactly as they were — a failed move also removes the `archived/` folder it created.
+- **Nothing partial.** Archive parses the state file and Claude's settings and Grok Build TUI's config before it moves anything. A refusal, an unreadable config, or a failed move leaves the folder, the links, and the state exactly as they were — a failed move also removes the `archived/` folder it created.
 - The TUI's `A` key runs the same move on the copy the row shows, so it has no ambiguity refusal.
 
 ## fleet skill doctor
@@ -274,7 +285,7 @@ The read-only report of what's wrong. It inspects every managed harness, the can
 - **broken symlinks** — targets missing or looping; `fleet skill doctor -i` offers to remove them
 - **unknown entries** — anything else in a skills dir (excluding managed custom-skill links into a tracked collection or the fallback); reported, never touched
 - **manual edits fleet can't manage** — pattern or blanket rules that disable a skill
-- **state drift** — the state disagreeing with a harness in a way sync will resolve: a config disable the state doesn't record (or vice versa), or, for a custom skill on a native-scanning harness (OpenCode, Codex, Pi, Cursor, Bob), a missing managed link while the state leaves it enabled (sync links it), or a link that outlived the disable (sync removes it). Drift is grouped by harness and direction: the cause and its fix print once, then every skill name follows, and a home-directory prefix in the directory annotation is shown as `~`
+- **state drift** — the state disagreeing with a harness in a way sync will resolve: a config disable the state doesn't record (or vice versa), or, for a custom skill on a native-scanning link-toggle harness (OpenCode, Codex, Pi, Cursor, Bob, Antigravity), a missing managed link while the state leaves it enabled (sync links it), or a link that outlived the disable (sync removes it). Drift is grouped by harness and direction: the cause and its fix print once, then every skill name follows, and a home-directory prefix in the directory annotation is shown as `~`
 - **stale config rules** — a fleet-owned disable rule in a harness config for a skill that is installed nowhere; reported one line per harness with its skill names, capped with a `… (+N more)` summary when a harness has many, pointing at `fleet skill prune`, which removes them
 - **stale state entries** — a state disable for a skill installed nowhere, kept as dormant intent; reported the same way, with the warning that pruning the entry loses the disable-on-reinstall behavior
 - **incomplete scan** — a skill home is missing or unreadable, so fleet cannot trust "installed nowhere"; stale findings are suppressed and the home that blocked the scan is named
@@ -357,9 +368,9 @@ prune: pi: removed "ui-ux-pro-max" (state)
 
 - The outcome is one line per removal, harness first, with the axis in parentheses: `(config)` for a harness rule, `(state)` for a state entry. On a terminal the `prune:` prefix is dim, the harness cyan, the verb green, and the axis faint. A clean home prints `prune: nothing to prune`.
 - `--yes` (`-y`) applies the removals. Without it prune only reports, so a destructive run never happens by accident.
-- `--harness` is repeatable and limits the work to the named harnesses: `opencode`, `pi`, `codex`, `claude`, `cursor`, `bob`. Unlike the toggle verbs it does not require the harness to be installed, since a missing config is simply nothing to remove and its state entries can still be cleared.
+- `--harness` is repeatable and limits the work to the named harnesses: `opencode`, `pi`, `codex`, `claude`, `cursor`, `bob`, `antigravity`, `grok`. Unlike the toggle verbs it does not require the harness to be installed, since a missing config is simply nothing to remove and its state entries can still be cleared.
 - `--config-only` prunes only harness config rules; `--state-only` prunes only state entries. They are mutually exclusive. Use `--config-only` to clear a config while keeping the disable-on-reinstall intent, and `--state-only` to drop the intent while leaving configs for doctor's manual-edit handling.
-- Prune removes only fleet's own exact disable shapes: OpenCode's three-key `skill.use` policy deny (plus the legacy exact `permission.skill` / `permissions` deny it migrates), Pi's exact `-skills/<name>/SKILL.md` entry, Codex's simple `[[skills.config]]` block with `enabled = false`, and Claude's `skillOverrides` value of `"off"`. Pattern rules, blanket rules, extra-key shapes, and foreign values are reported as `prune: <harness>: skipped "<skill>" — <reason>` and left untouched. Cursor and Bob have no config axis.
+- Prune removes only fleet's own exact disable shapes: OpenCode's three-key `skill.use` policy deny (plus the legacy exact `permission.skill` / `permissions` deny it migrates), Pi's exact `-skills/<name>/SKILL.md` entry, Codex's simple `[[skills.config]]` block with `enabled = false`, Claude's `skillOverrides` value of `"off"`, Antigravity's top-level `exclude` entry, and Grok Build TUI's `[skills] disabled` entry. Pattern rules, blanket rules, extra-key shapes, and foreign values are reported as `prune: <harness>: skipped "<skill>" — <reason>` and left untouched. Grok Build (Cursor) and IBM Bob have no config axis.
 - A config rule for a skill the state file does not track is a manual edit, not a stale leftover; prune leaves it to `fleet skill doctor -i`.
 - Pruning a state entry loses the disable-on-reinstall behavior. Reinstalling that skill comes back enabled, and you set the disable again by hand.
 - Prune fails closed. When a skill home is missing or unreadable the scan is incomplete, so it removes nothing and names the home that blocked it:
@@ -381,7 +392,7 @@ prune: pi: removed "ui-ux-pro-max" (state)
 fleet skill sync
 ```
 
-The explicit form of the sync that runs on every fleet command: link every custom home's skills into every managed harness, converge harness configs with the state file, and clean redundant links now, as a scriptable step. Two scenarios drive it: a hand-run `skills update`, which re-creates per-agent symlinks and may resurrect enablement, and custom skills that were added with `add-dir` or hand-created without a later `adopt` (sync links them into every managed harness). A custom skill disabled on a native-scanning harness (OpenCode, Codex, Pi, Cursor, Bob) is the flip side: its managed link is that harness's only lever for a custom, so sync removes it and never recreates it. It prints one line per fix:
+The explicit form of the sync that runs on every fleet command: link every custom home's skills into every managed harness, converge harness configs with the state file, and clean redundant links now, as a scriptable step. Two scenarios drive it: a hand-run `skills update`, which re-creates per-agent symlinks and may resurrect enablement, and custom skills that were added with `add-dir` or hand-created without a later `adopt` (sync links them into every managed harness). A custom skill disabled on a native-scanning link-toggle harness (OpenCode, Codex, Pi, Cursor, Bob, Antigravity) is the flip side: its managed link is that harness's only lever for a custom, so sync removes it and never recreates it. On Grok Build TUI the custom stays linked and is disabled through `[skills] disabled`. It prints one line per fix:
 
 ```sh
 $ fleet skill sync
@@ -473,9 +484,9 @@ The file `~/.config/fleet/config.json` sits beside `state.json` and `tree-cache.
 fleet harness ls [--json]
 ```
 
-Lists the six harnesses fleet supports, marking each installed (its config directory exists, the same probe every command uses) or not, whether it is hidden, the directory itself, and whether fleet can write a per-skill off switch into its config. Cursor and Bob have no config off switch; for a custom skill they disable by removing its managed link instead, the same link lever OpenCode, Codex, and Pi use for customs. A canonical-store skill keeps each harness's own config lever where one exists.
+Lists the eight harnesses fleet supports, marking each installed (its config directory exists; Antigravity checks the union of its App, IDE, CLI, and shared config paths) or not, whether it is hidden, the directory itself, and whether fleet can write a per-skill off switch into its config. Grok Build (Cursor) and IBM Bob have no config off switch; for a custom skill they disable by removing its managed link instead, the same link lever OpenCode, Codex, Pi, and Antigravity use for customs. A canonical-store skill keeps each harness's own config lever where one exists.
 
-Read-only: unlike most fleet commands, no sync runs — listing what is installed must not converge anything. Nothing is filtered: you see all six even when none is installed.
+Read-only: unlike most fleet commands, no sync runs — listing what is installed must not converge anything. Nothing is filtered: you see all eight even when none is installed.
 
 ```sh
 $ fleet harness ls
@@ -491,8 +502,8 @@ bob       ✓          yes     /home/you/.bob                  no
 - `INSTALLED` is `✓` when the harness's config directory exists, `-` when it does not. A `-` harness is skipped by every other command.
 - `HIDDEN` is `yes` for a harness hidden with [`fleet harness hide`](#fleet-harness-hide). A hidden harness still appears here with its real installed state, but every other command ignores it.
 - `CONFIG DIR` is the probed directory itself.
-- `OFF SWITCH` is `yes` when fleet can write a per-skill disable into that harness's config, `no` where no config lever exists. It describes canonical-store skills. A custom skill has a second lever on OpenCode, Codex, Pi, Cursor, and Bob: its managed link.
-- On a terminal a one-line summary prints above the table (`fleet · 5 of 6 harnesses installed`). Piped output skips it.
+- `OFF SWITCH` is `yes` when fleet can write a per-skill disable into that harness's config, `no` where no config lever exists. It describes canonical-store skills. A custom skill has a second lever on OpenCode, Codex, Pi, Cursor, Bob, and Antigravity: its managed link. Grok Build TUI reports `yes` because its config lever covers customs too.
+- On a terminal a one-line summary prints above the table (`fleet · 5 of 8 harnesses installed`). Piped output skips it.
 
 ### --json
 
@@ -567,10 +578,10 @@ Sync runs on every fleet command and after every wrapped `skills` call, and [`fl
 
 1. Load the state file fresh.
 2. Clean up legacy entries: the first sync after an upgrade removes the fleet-owned collection paths and custom off-entries a previous fleet release wrote, scoped to current custom homes and names. Later syncs find nothing.
-3. Remove redundant links: symlinks that provably resolve into the canonical store in harnesses that scan it natively (`nativeScanHarnesses`: opencode, pi, codex, cursor, bob — never claude code). Links into any tracked collection or the fleet-home fallback are never redundant and are never removed; broken links, real dirs/files, and foreign links stay.
+3. Remove redundant links: symlinks that provably resolve into the canonical store in harnesses that scan it natively (`nativeScanHarnesses`: opencode, pi, codex, cursor, bob, antigravity, grok — never claude code). Links into any tracked collection or the fleet-home fallback are never redundant and are never removed; broken links, real dirs/files, and foreign links stay.
 4. Make customs visible: link every skill in every scanned custom home (each tracked collection and the fleet-home fallback; a configured adopt target counts when it is one of those) into every managed harness, one managed link per skill. Idempotent: an already-visible home reports nothing.
-5. Hide disabled customs: on a native-scanning harness (OpenCode, Codex, Pi, Cursor, Bob), remove the managed link of a custom the state disables, since there the link is the lever. A custom's disable never becomes a config off-entry.
-6. Project the disables: for each managed harness with a config write side (OpenCode, Pi, Codex, Claude Code), write the harness's own off-entry for each canonical-store disable the state records whose skill is installed somewhere. A disable for a skill installed nowhere is dormant: sync keeps the name in the state but creates no new config entry, and leaves any rule already there for `fleet skill prune` to remove. Claude Code writes `skillOverrides` for custom and canonical skills alike. Nothing else — an absent entry means on, and sync never writes "on" markers. When the scan is incomplete sync projects every disable anyway, since leaving an installed skill enabled is worse than a stale rule.
+5. Hide disabled customs: on a native-scanning link-toggle harness (OpenCode, Codex, Pi, Cursor, Bob, Antigravity), remove the managed link of a custom the state disables, since there the link is the lever. On Grok Build TUI the link stays and config disables the custom. A custom's disable never becomes a config off-entry on the link-toggle harnesses.
+6. Project the disables: for each managed harness with a config write side (OpenCode, Pi, Codex, Claude Code, Antigravity, Grok Build TUI), write the harness's own off-entry for each disable the state records whose skill is installed somewhere, skipping customs on the link-toggle harnesses above. A disable for a skill installed nowhere is dormant: sync keeps the name in the state but creates no new config entry, and leaves any rule already there for `fleet skill prune` to remove. Claude Code writes `skillOverrides` and Grok Build TUI writes `[skills] disabled` for custom and canonical skills alike. Nothing else — an absent entry means on, and sync never writes "on" markers. When the scan is incomplete sync projects every disable anyway, since leaving an installed skill enabled is worse than a stale rule.
 7. Flag (never touch) entries it doesn't recognize: patterns, blankets, foreign shapes.
 8. Never edit the state file.
 

@@ -22,19 +22,23 @@ Fleet ships arm64 and x86_64 builds for macOS and Linux.
 
 ## Supported harnesses
 
-| Harness     | Per-skill off switch |
-| ----------- | -------------------- |
-| OpenCode    | ✅                   |
-| Pi          | ✅                   |
-| Codex       | ✅                   |
-| Claude Code | ✅                   |
-| Cursor      | ❌                   |
-| IBM Bob     | ❌                   |
+| Harness             | Per-skill off switch |
+| ------------------- | -------------------- |
+| OpenCode            | ✅                   |
+| Pi                  | ✅                   |
+| Codex               | ✅                   |
+| Claude Code         | ✅                   |
+| Grok Build (Cursor) | ❌                   |
+| IBM Bob             | ❌                   |
+| Antigravity         | ✅                   |
+| Grok Build TUI      | ✅                   |
 
-Cursor and Bob read the canonical store natively and have no per-skill off
-switch; fleet says so instead of pretending. See the [per-harness
-reference](www/src/content/docs/harnesses.md) for detection paths, written
-shapes, and limitations.
+Grok Build desktop (still configured in `~/.cursor`) and IBM Bob read the
+canonical store natively and have no per-skill off switch; fleet says so
+instead of pretending. Antigravity covers the App, IDE, and CLI through their
+shared `~/.gemini/config` root, and Grok Build TUI is the terminal app in
+`~/.grok`. See the [per-harness reference](www/src/content/docs/harnesses.md)
+for detection paths, written shapes, and limitations.
 
 ## Installation
 
@@ -66,7 +70,7 @@ fleet                   # the interactive skill × harness matrix
 
 Bare `fleet` opens the matrix: one screen, every skill against every managed harness, toggles staged and applied together, and `u` running a one-key update-all — the same wrapped `skills update` the `skill update` verb runs, with the matrix reloading when it lands. It needs a terminal — piped output falls back to the `fleet skill ls` listing. `A` archives the selected custom skill after a confirmation.
 
-The remaining verbs round out the loop: `skill on` re-enables, `skill update` wraps `skills update` and keeps disabled skills disabled, `skill add-dir` and `skill remove-dir` track and untrack your own collection dirs, `skill archive` moves a custom skill aside into an `archived/` folder and unlinks it everywhere, `skill adopt` migrates custom skills into a collection, `skill doctor` explains anything fleet would change, `skill sync` repairs drift on demand, `skill prune` clears the leftover config rules and state entries for skills you uninstalled, and `harness ls` shows which of the six supported harnesses are installed and which have a per-skill off switch. A disable survives an uninstall as dormant intent — reinstalling comes back disabled — but fleet stops writing it into harness configs until then. Every verb is documented with examples in the [command reference](www/src/content/docs/cli.md).
+The remaining verbs round out the loop: `skill on` re-enables, `skill update` wraps `skills update` and keeps disabled skills disabled, `skill add-dir` and `skill remove-dir` track and untrack your own collection dirs, `skill archive` moves a custom skill aside into an `archived/` folder and unlinks it everywhere, `skill adopt` migrates custom skills into a collection, `skill doctor` explains anything fleet would change, `skill sync` repairs drift on demand, `skill prune` clears the leftover config rules and state entries for skills you uninstalled, and `harness ls` shows which of the eight supported harnesses are installed and which have a per-skill off switch. A disable survives an uninstall as dormant intent — reinstalling comes back disabled — but fleet stops writing it into harness configs until then. Every verb is documented with examples in the [command reference](www/src/content/docs/cli.md).
 
 ## Custom skill dirs
 
@@ -88,7 +92,7 @@ Two kinds of skill show up in `fleet skill ls`, and the split decides how each o
 
 ## What fleet changes on disk
 
-For a canonical-store skill, fleet writes each harness's own native off-entry: OpenCode a hard-deny `skill.use` policy in `opencode.jsonc`, Pi a force-exclude in `settings.json`, Codex an `enabled = false` block in `config.toml`, Claude Code an `off` override in `settings.json`. Cursor and Bob read the canonical store natively and have no per-skill off switch; fleet says so instead of pretending. Custom skills reach every harness through a managed symlink in that harness's own skills directory, pointing at the skill directory in its custom home. On OpenCode, Codex, Pi, Cursor, and Bob, which link skills and scan the canonical store natively, that link is also the custom's enable/disable lever: off removes it, on recreates it. Claude Code is the exception: it links skills but does not scan the store natively, so it toggles both custom and canonical skills through `skillOverrides`. The link always points inside a home `ls` scans, never the canonical store, so sync never treats it as redundant. Skills' files are never moved, renamed, or edited aside from an `adopt` move — [per-harness reference](www/src/content/docs/harnesses.md) has the full list of touched files, written shapes, and untouched ground.
+For a canonical-store skill, fleet writes each harness's own native off-entry: OpenCode a hard-deny `skill.use` policy in `opencode.jsonc`, Pi a force-exclude in `settings.json`, Codex an `enabled = false` block in `config.toml`, Claude Code an `off` override in `settings.json`, Antigravity a name in `~/.gemini/config/skills.json`'s top-level `exclude`, and Grok Build TUI a name in `~/.grok/config.toml`'s `[skills] disabled`. Grok Build desktop (Cursor) and IBM Bob read the canonical store natively and have no per-skill off switch; fleet says so instead of pretending. Custom skills reach every harness through a managed symlink in that harness's own skills directory, pointing at the skill directory in its custom home. On OpenCode, Codex, Pi, Cursor, Bob, and Antigravity, which link skills and scan the canonical store natively, that link is also the custom's enable/disable lever: off removes it, on recreates it. Claude Code and Grok Build TUI toggle both custom and canonical skills through config (Claude because it does not scan the store natively; Grok because its compatibility scanners read Cursor and Claude skill dirs, so removing only its own link would not reliably hide a custom). The link always points inside a home `ls` scans, never the canonical store, so sync never treats it as redundant. Skills' files are never moved, renamed, or edited aside from an `adopt` move — [per-harness reference](www/src/content/docs/harnesses.md) has the full list of touched files, written shapes, and untouched ground.
 
 ## Shell completions
 

@@ -100,6 +100,24 @@ func (p *Paths) CursorSkills() string { return join(p, ".cursor", "skills") }
 func (p *Paths) BobDir() string    { return join(p, ".bob") }
 func (p *Paths) BobSkills() string { return join(p, ".bob", "skills") }
 
+// Antigravity (App, IDE, and CLI share ~/.gemini/config; detection is the
+// union of their install dirs plus the shared config signals).
+
+func (p *Paths) AntigravityConfigDir() string { return join(p, ".gemini", "config") }
+func (p *Paths) AntigravitySkills() string    { return join(p, ".gemini", "config", "skills") }
+func (p *Paths) AntigravityManifest() string  { return join(p, ".gemini", "config", "skills.json") }
+
+func (p *Paths) AntigravityConfigFile() string { return join(p, ".gemini", "config", "config.json") }
+func (p *Paths) AntigravityAppDir() string     { return join(p, ".gemini", "antigravity") }
+func (p *Paths) AntigravityIDEDir() string     { return join(p, ".gemini", "antigravity-ide") }
+func (p *Paths) AntigravityCLIDir() string     { return join(p, ".gemini", "antigravity-cli") }
+
+// Grok Build TUI (~/.grok; config.toml carries [skills] disabled).
+
+func (p *Paths) GrokDir() string    { return join(p, ".grok") }
+func (p *Paths) GrokSkills() string { return join(p, ".grok", "skills") }
+func (p *Paths) GrokConfig() string { return join(p, ".grok", "config.toml") }
+
 // Fleet's own config home (state file, config file, tree cache, fallback skills).
 
 func (p *Paths) FleetConfigDir() string     { return join(p, ".config", "fleet") }

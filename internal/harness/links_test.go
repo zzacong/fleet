@@ -14,7 +14,7 @@ func linksHome(t *testing.T) *paths.Paths {
 	t.Helper()
 	home := filepath.Join(t.TempDir(), "home")
 	p := paths.New(home)
-	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir()} {
+	for _, dir := range []string{p.OpenCodeDir(), p.PiDir(), p.CodexDir(), p.ClaudeDir(), p.CursorDir(), p.BobDir(), p.AntigravityAppDir(), p.GrokDir()} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -26,12 +26,14 @@ func linksHome(t *testing.T) *paths.Paths {
 // links, keyed by harness name.
 func linkDirs(p *paths.Paths) map[string]string {
 	return map[string]string{
-		"opencode": p.OpenCodeSkills(),
-		"pi":       p.PiSkills(),
-		"codex":    p.CodexSkills(),
-		"claude":   p.ClaudeSkills(),
-		"cursor":   p.CursorSkills(),
-		"bob":      p.BobSkills(),
+		"opencode":    p.OpenCodeSkills(),
+		"pi":          p.PiSkills(),
+		"codex":       p.CodexSkills(),
+		"claude":      p.ClaudeSkills(),
+		"cursor":      p.CursorSkills(),
+		"bob":         p.BobSkills(),
+		"antigravity": p.AntigravitySkills(),
+		"grok":        p.GrokSkills(),
 	}
 }
 
@@ -52,7 +54,7 @@ func TestLinkCustomSkillLinksEveryHarnessAtTheRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res) != 6 {
+	if len(res) != 8 {
 		t.Fatalf("results = %v, want one per harness", res)
 	}
 	for _, r := range res {
@@ -176,12 +178,14 @@ func TestLinkCustomSkillSkipsUninstalledHarnesses(t *testing.T) {
 func TestEveryHarnessHasTheRightSkillsDir(t *testing.T) {
 	p := linksHome(t)
 	want := map[string]string{
-		"opencode": p.OpenCodeSkills(),
-		"pi":       p.PiSkills(),
-		"codex":    p.CodexSkills(),
-		"claude":   p.ClaudeSkills(),
-		"cursor":   p.CursorSkills(),
-		"bob":      p.BobSkills(),
+		"opencode":    p.OpenCodeSkills(),
+		"pi":          p.PiSkills(),
+		"codex":       p.CodexSkills(),
+		"claude":      p.ClaudeSkills(),
+		"cursor":      p.CursorSkills(),
+		"bob":         p.BobSkills(),
+		"antigravity": p.AntigravitySkills(),
+		"grok":        p.GrokSkills(),
 	}
 	for _, a := range All(p) {
 		l, ok := a.(SkillLinker)
@@ -210,12 +214,14 @@ func linkHome(t *testing.T, harnesses ...string) (*paths.Paths, string) {
 		t.Fatal(err)
 	}
 	dirs := map[string]string{
-		"opencode": p.OpenCodeDir(),
-		"pi":       p.PiDir(),
-		"codex":    p.CodexDir(),
-		"claude":   p.ClaudeDir(),
-		"cursor":   p.CursorDir(),
-		"bob":      p.BobDir(),
+		"opencode":    p.OpenCodeDir(),
+		"pi":          p.PiDir(),
+		"codex":       p.CodexDir(),
+		"claude":      p.ClaudeDir(),
+		"cursor":      p.CursorDir(),
+		"bob":         p.BobDir(),
+		"antigravity": p.AntigravityAppDir(),
+		"grok":        p.GrokDir(),
 	}
 	for _, h := range harnesses {
 		if err := os.MkdirAll(dirs[h], 0o755); err != nil {
@@ -538,12 +544,14 @@ func TestRemoveCustomLinksRemovesOnlyManagedLinks(t *testing.T) {
 		byHarness[r.Harness] = append(byHarness[r.Harness], r.Name)
 	}
 	want := map[Harness][]string{
-		OpenCode: {"mine", "other"},
-		Pi:       {"mine", "other"},
-		Codex:    {"gone", "mine", "other", "rel"},
-		Claude:   {"mine", "other"},
-		Cursor:   {"mine", "other"},
-		Bob:      {"mine", "other"},
+		OpenCode:    {"mine", "other"},
+		Pi:          {"mine", "other"},
+		Codex:       {"gone", "mine", "other", "rel"},
+		Claude:      {"mine", "other"},
+		Cursor:      {"mine", "other"},
+		Bob:         {"mine", "other"},
+		Antigravity: {"mine", "other"},
+		Grok:        {"mine", "other"},
 	}
 	if len(byHarness) != len(want) {
 		t.Fatalf("removed per harness = %v, want %v", byHarness, want)
@@ -644,13 +652,13 @@ func TestRemoveCustomLinksMissingDirsAreNoOps(t *testing.T) {
 	}
 }
 
-func TestLinkToggleableIsEveryNativeScanningLinker(t *testing.T) {
-	// A custom skill toggles by its managed link on every harness that
-	// links skills and scans the canonical store natively: opencode, pi,
-	// codex, Cursor, and Bob. Claude is a linker but not a native scanner,
-	// so its custom toggle stays on skillOverrides.
+func TestLinkToggleableIsEveryNativeScanningLinkerWithoutConfigCustoms(t *testing.T) {
+	// A custom skill toggles by its managed link on native scanners that
+	// don't use config for customs: opencode, pi, codex, Cursor, Bob, and
+	// Antigravity. Claude (not a native scanner) and Grok (compat scanners
+	// read Cursor/Claude dirs) toggle customs through config.
 	p := linksHome(t)
-	want := map[Harness]bool{OpenCode: true, Pi: true, Codex: true, Cursor: true, Bob: true}
+	want := map[Harness]bool{OpenCode: true, Pi: true, Codex: true, Cursor: true, Bob: true, Antigravity: true}
 	for _, a := range All(p) {
 		if got := LinkToggleable(a); got != want[a.Harness()] {
 			t.Errorf("LinkToggleable(%s) = %v, want %v", a.Harness(), got, want[a.Harness()])

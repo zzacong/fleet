@@ -44,19 +44,23 @@ Fleet keeps a single state file as the source of truth and projects it into each
 
 ## Supported harnesses
 
-| Harness     | Per-skill off switch |
-| ----------- | -------------------- |
-| OpenCode    | ✅                   |
-| Pi          | ✅                   |
-| Codex       | ✅                   |
-| Claude Code | ✅                   |
-| Cursor      | custom skills only   |
-| IBM Bob     | custom skills only   |
+| Harness             | Per-skill off switch |
+| ------------------- | -------------------- |
+| OpenCode            | ✅                   |
+| Pi                  | ✅                   |
+| Codex               | ✅                   |
+| Claude Code         | ✅                   |
+| Grok Build (Cursor) | custom skills only   |
+| IBM Bob             | custom skills only   |
+| Antigravity         | ✅                   |
+| Grok Build TUI      | ✅                   |
 
-Cursor and Bob read the canonical store natively, so a stored skill has no per-skill
-off switch there. A custom skill does: it reaches them only through fleet's managed
-symlink, so turning it off removes that link and turning it on restores it. See the
-[per-harness reference](/harnesses/) for files touched, written shapes, and limitations.
+Grok Build (Cursor) and IBM Bob read the canonical store natively, so a stored skill
+has no per-skill off switch there. A custom skill does: it reaches them only through
+fleet's managed symlink, so turning it off removes that link and turning it on
+restores it. Antigravity covers the App, IDE, and CLI; Grok Build TUI is the
+terminal app. See the [per-harness reference](/harnesses/) for files touched,
+written shapes, and limitations.
 
 ## Supported OS
 

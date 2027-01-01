@@ -37,10 +37,12 @@ const (
 // column header, so ten-plus columns still fit a normal terminal. A
 // harness without an entry renders its full name.
 var harnessAbbrev = map[string]string{
-	"opencode": "oc",
-	"codex":    "cx",
-	"claude":   "cl",
-	"cursor":   "cu",
+	"opencode":    "oc",
+	"codex":       "cx",
+	"claude":      "cl",
+	"cursor":      "gb",
+	"antigravity": "agy",
+	"grok":        "gr",
 }
 
 // harnessLabel is the header label for one harness.
@@ -51,9 +53,9 @@ func harnessLabel(h string) string {
 	return h
 }
 
-// harnessLegend renders the abbreviation key for the help overlay, sorted
-// so the line is stable between frames.
-func harnessLegend() string {
+// harnessLegend renders one row per abbreviation for the help overlay,
+// sorted so the list is stable between frames.
+func harnessLegend() []string {
 	names := make([]string, 0, len(harnessAbbrev))
 	for name := range harnessAbbrev {
 		names = append(names, name)
@@ -61,9 +63,9 @@ func harnessLegend() string {
 	sort.Strings(names)
 	parts := make([]string, 0, len(names))
 	for _, name := range names {
-		parts = append(parts, harnessAbbrev[name]+" = "+name)
+		parts = append(parts, harnessAbbrev[name]+" = "+harness.DisplayName(harness.Harness(name)))
 	}
-	return strings.Join(parts, " · ")
+	return parts
 }
 
 func (m model) layout() layout {
@@ -275,9 +277,9 @@ func (m model) filterLine() string {
 }
 
 // columnHeaderLine labels the harness columns. The ! marks harnesses
-// without a config per-skill off switch (Cursor, Bob) — a stored skill
-// can't be toggled there, though a custom toggles through its link; long
-// names render abbreviated, keyed in the help overlay.
+// without a config per-skill off switch (Grok Build desktop/Cursor, IBM
+// Bob) — a stored skill can't be toggled there, though a custom toggles
+// through its link; long names render abbreviated, keyed in the help overlay.
 func (m model) columnHeaderLine() string {
 	l := m.layout()
 	prefix := 3 + l.nameW + 1 + 3 // glyph, mark, space; name, space; badge, two spaces
@@ -466,15 +468,17 @@ func (m model) helpOverlay() string {
 		"",
 		"columns",
 		"",
-		harnessLegend(),
+	}
+	rows = append(rows, harnessLegend()...)
+	rows = append(rows,
 		"",
 		"notes",
 		"",
-		"cursor and bob have no config off switch — a stored skill can't",
-		"be toggled there, but a custom skill toggles via its managed link.",
+		"Grok Build (Cursor) and IBM Bob have no config off switch — a stored",
+		"skill can't be toggled there, but a custom skill toggles via its link.",
 		"some harnesses pick up config changes on their next session",
 		"(opencode has no live reload).",
-	}
+	)
 	// Wrap long rows to the available inner width so the legend and
 	// key descriptions never get horizontally truncated on narrow terminals.
 	availW := m.width - 6 // border (2) + padding (4)

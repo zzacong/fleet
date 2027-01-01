@@ -6,8 +6,8 @@
 // findings
 // (real repairs, and flags that kept the toggle from landing). Ambient
 // findings about other skills are sync's and doctor's business; the
-// toggle stays quiet about them. Cursor and Bob have no config write
-// side: for a custom skill their managed link is the toggle, so disabling
+// toggle stays quiet about them. Grok Build desktop (cursor) and Bob have
+// no config write side: for a custom skill their managed link is the toggle, so disabling
 // removes it and enabling restores it; for a stored skill there is no
 // lever and the toggle is a no-op with a clear message.
 

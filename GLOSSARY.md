@@ -5,7 +5,7 @@ Fleet manages agent skills across AI coding agents (harnesses): enable or disabl
 ## Language
 
 **Harness**:
-An AI coding agent that discovers and loads skills. Fleet targets: OpenCode, Pi, Codex, Claude Code, IBM Bob, Cursor. A harness is detected by its config directory on this machine; the UI only shows harnesses that are installed and not hidden.
+An AI coding agent that discovers and loads skills. Fleet targets: OpenCode, Pi, Codex, Claude Code, IBM Bob, Grok Build (Cursor, ID `cursor`), Antigravity, Grok Build TUI (ID `grok`). A harness is detected by its config directory on this machine; the UI only shows harnesses that are installed and not hidden.
 _Avoid_: agent, client, platform
 
 **Hidden harness**:
@@ -33,7 +33,7 @@ A skill written by the user; no lockfile entry. Lives in one of the tracked dirs
 _Avoid_: local skill, hand-written skill
 
 **Managed custom link**:
-The one symlink fleet creates per custom skill per harness, in that harness's own skills directory, pointing at the skill directory in its tracked dir. On a harness that links skills and scans the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob) the link is also the custom skill's enable/disable lever. On Claude Code it is discovery only, because that harness does not scan the canonical store.
+The one symlink fleet creates per custom skill per harness, in that harness's own skills directory, pointing at the skill directory in its tracked dir. On a harness that links skills and scans the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob, Antigravity) the link is also the custom skill's enable/disable lever. On Claude Code it is discovery only, because that harness does not scan the canonical store; on Grok Build TUI it is discovery only because its config `[skills] disabled` is the lever.
 _Avoid_: wired path, collection path
 
 **Tracked set**:
@@ -77,11 +77,11 @@ The notice that the running binary is older than the latest GitHub Release. Manu
 _Avoid_: update, upgrade prompt, outdated badge
 
 **Enable / Disable**:
-A per-skill, per-harness state. The lever depends on the skill's source. On a harness that links skills and scans the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob), a custom skill toggles by its managed custom link: off removes the link, on recreates it, and `ls` shows `absent` while it is missing. A canonical-store skill toggles by that harness's own config off-entry where one exists (OpenCode `skill.use` hard-deny policy, Codex `[[skills.config]]`, Pi force-exclude) and is a no-op on Cursor and Bob. Claude Code always toggles by its `skillOverrides` config, for custom and canonical skills alike. An unversioned skill in the canonical store has no managed link, so it keeps the config lever even though `ls` marks it custom. The skill's files stay where they are, except under Archive.
+A per-skill, per-harness state. The lever depends on the skill's source. On a harness that links skills and scans the canonical store natively (OpenCode, Codex, Pi, Cursor, Bob, Antigravity), a custom skill toggles by its managed custom link: off removes the link, on recreates it, and `ls` shows `absent` while it is missing. A canonical-store skill toggles by that harness's own config off-entry where one exists (OpenCode `skill.use` hard-deny policy, Codex `[[skills.config]]`, Pi force-exclude, Antigravity top-level `exclude`) and is a no-op on Cursor and Bob. Claude Code always toggles by its `skillOverrides` config, for custom and canonical skills alike. Grok Build TUI always toggles by `[skills] disabled` for both custom and canonical skills, keeping the link as discovery only because its compat scanners read Cursor and Claude dirs. An unversioned skill in the canonical store has no managed link, so it keeps the config lever even though `ls` marks it custom. The skill's files stay where they are, except under Archive.
 _Avoid_: uninstall, hide, mute
 
 **Archive**:
-Move a custom skill out of its collection dir into a sibling `archived/` dir (`<parent>/archived/<name>` beside each collection dir; the fallback's goes to `~/.config/fleet/archived/`). The only verb that moves a custom skill's files. Refuses a name already present in `archived/`, and a name that shadows a canonical skill (naming it in the error). Refuses installed skills. Drops the skill's state entries on every harness except a hidden one (which keeps its entries), and clears Claude's `skillOverrides` entry for it unless Claude is hidden, when that entry is fleet's `off` marker — sync projects only live state, so it can never clear one for an archived skill; any other value stays. One-way: unarchiving is out of scope. Archived skills are invisible to `ls` and doctor. Available from the CLI (`fleet skill archive <name>`, where `<name>` is the directory or frontmatter name, refused when ambiguous across tracked dirs) and the TUI (an action on the selected custom skill row, which needs no name resolution).
+Move a custom skill out of its collection dir into a sibling `archived/` dir (`<parent>/archived/<name>` beside each collection dir; the fallback's goes to `~/.config/fleet/archived/`). The only verb that moves a custom skill's files. Refuses a name already present in `archived/`, and a name that shadows a canonical skill (naming it in the error). Refuses installed skills. Drops the skill's state entries on every harness except a hidden one (which keeps its entries), and clears Claude's `skillOverrides` entry (when fleet's `off` marker) and Grok Build TUI's `[skills] disabled` entry for it unless that harness is hidden — sync projects only live state, so it can never clear one for an archived skill; any other Claude value stays. One-way: unarchiving is out of scope. Archived skills are invisible to `ls` and doctor. Available from the CLI (`fleet skill archive <name>`, where `<name>` is the directory or frontmatter name, refused when ambiguous across tracked dirs) and the TUI (an action on the selected custom skill row, which needs no name resolution).
 _Avoid_: delete, remove, trash, hide
 
 **State file**:
@@ -93,7 +93,7 @@ Making each harness's config match the state file, plus linking every tracked di
 _Avoid_: reconcile, repair, apply
 
 **Doctor**:
-The read-only report of what's wrong: manual edits that disagree with the state file, redundant links, missing harness dirs, a tracked dir that is missing, holds no skills, or is duplicated or nested against another tracked dir, and a custom skill's managed link disagreeing with the state on any harness that toggles customs by link (OpenCode, Codex, Pi, Cursor, Bob). Doctor reports; Sync fixes.
+The read-only report of what's wrong: manual edits that disagree with the state file, redundant links, missing harness dirs, a tracked dir that is missing, holds no skills, or is duplicated or nested against another tracked dir, and a custom skill's managed link disagreeing with the state on any harness that toggles customs by link (OpenCode, Codex, Pi, Cursor, Bob, Antigravity). Doctor reports; Sync fixes.
 _Avoid_: reconcile, audit
 
 **Adopt**:

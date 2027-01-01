@@ -10,11 +10,11 @@ import (
 
 func mkdir(dir string) error { return os.MkdirAll(dir, 0o755) }
 
-func TestAllCoversTheSixHarnessesInColumnOrder(t *testing.T) {
+func TestAllCoversEveryHarnessInColumnOrder(t *testing.T) {
 	p := paths.New(filepath.Join(t.TempDir(), "home"))
 	got := All(p)
 
-	want := []Harness{OpenCode, Pi, Codex, Claude, Cursor, Bob}
+	want := []Harness{OpenCode, Pi, Codex, Claude, Cursor, Bob, Antigravity, Grok}
 	if len(got) != len(want) {
 		t.Fatalf("All() returned %d adapters, want %d", len(got), len(want))
 	}

@@ -38,15 +38,15 @@ func runHarnessLsCapture(t *testing.T, p *paths.Paths, args ...string) (string, 
 func TestHarnessLsTable(t *testing.T) {
 	out := runHarnessLs(t, fakeHome(t))
 
-	// All six supported harnesses appear.
-	for _, name := range []string{"opencode", "pi", "codex", "claude", "cursor", "bob"} {
+	// All supported harnesses appear.
+	for _, name := range []string{"opencode", "pi", "codex", "claude", "cursor", "bob", "antigravity", "grok"} {
 		if fieldAfterName(out, name, 0) == "" {
 			t.Errorf("expected row for %q in:\n%s", name, out)
 		}
 	}
 	// The INSTALLED column is tabwriter-padded, so installed markers are
 	// checked through the parsed fields rather than tab matches.
-	for _, name := range []string{"claude", "cursor"} {
+	for _, name := range []string{"claude", "cursor", "antigravity", "grok"} {
 		if fieldAfterName(out, name, 0) != "-" {
 			t.Errorf("expected %q marked not installed (-) in:\n%s", name, out)
 		}
@@ -57,7 +57,7 @@ func TestHarnessLsTable(t *testing.T) {
 		}
 	}
 	// Off-switch honesty: the writable harnesses say yes, cursor and bob no.
-	yesNames := map[string]bool{"opencode": true, "pi": true, "codex": true, "claude": true}
+	yesNames := map[string]bool{"opencode": true, "pi": true, "codex": true, "claude": true, "antigravity": true, "grok": true}
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 || fields[0] == "NAME" {
@@ -81,7 +81,7 @@ func TestHarnessLsEmptyHome(t *testing.T) {
 	// No harness dirs at all: every row is present and marked absent, and
 	// the command still succeeds.
 	out := runHarnessLs(t, paths.New(t.TempDir()))
-	for _, name := range []string{"opencode", "pi", "codex", "claude", "cursor", "bob"} {
+	for _, name := range []string{"opencode", "pi", "codex", "claude", "cursor", "bob", "antigravity", "grok"} {
 		if fieldAfterName(out, name, 0) != "-" {
 			t.Errorf("expected %q marked not installed in:\n%s", name, out)
 		}
@@ -115,8 +115,8 @@ func TestHarnessLsJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, out)
 	}
-	if len(report.Harnesses) != 6 {
-		t.Fatalf("expected 6 harnesses, got %d", len(report.Harnesses))
+	if len(report.Harnesses) != 8 {
+		t.Fatalf("expected 8 harnesses, got %d", len(report.Harnesses))
 	}
 
 	byName := map[string]bool{}
@@ -139,7 +139,7 @@ func TestHarnessLsJSON(t *testing.T) {
 	for _, h := range report.Harnesses {
 		off[h.Name] = h.CanOff
 	}
-	for _, name := range []string{"opencode", "pi", "codex", "claude"} {
+	for _, name := range []string{"opencode", "pi", "codex", "claude", "antigravity", "grok"} {
 		if !off[name] {
 			t.Errorf("%s should report canDisable", name)
 		}
@@ -176,8 +176,8 @@ func TestHarnessLsSummaryOnlyOnTTY(t *testing.T) {
 	stdoutTTY = func() bool { return true }
 	defer func() { stdoutTTY = func() bool { return false } }()
 	out = runHarnessLs(t, p)
-	if !strings.HasPrefix(out, "fleet · 4 of 6 harnesses installed\n") {
-		t.Errorf("expected TTY summary \"fleet · 4 of 6 harnesses installed\", got:\n%s", out)
+	if !strings.HasPrefix(out, "fleet · 4 of 8 harnesses installed\n") {
+		t.Errorf("expected TTY summary \"fleet · 4 of 8 harnesses installed\", got:\n%s", out)
 	}
 
 	// --json never carries the summary, even on a TTY.

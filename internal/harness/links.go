@@ -54,7 +54,7 @@ type LinkChange struct {
 
 // SkillLinker is the write side of link-based discovery, implemented by
 // every harness that reaches extra skills through a symlink in its own
-// skills dir (opencode, pi, codex, claude code, Cursor, Bob).
+// skills dir (all supported harnesses).
 type SkillLinker interface {
 	// LinkSkill points the harness's <name> link at target (the skill's
 	// repo dir). It creates the link when missing, repoints a symlink that
@@ -108,13 +108,16 @@ func LinkCustomSkill(p *paths.Paths, name, target string, keep func(Harness) boo
 // skills (SkillLinker) and scans the canonical store natively
 // (nativeScanHarnesses): a store skill needs no link there, so a link
 // exists only for customs and its presence is the lever. OpenCode, Codex,
-// Pi, Cursor, and Bob qualify. Claude is a linker but not a native scanner,
-// so it keeps its config lever (skillOverrides) for customs too.
+// Pi, Cursor, Bob, and Antigravity qualify. Claude is a linker but not a
+// native scanner, so it keeps its config lever. Grok is a native scanner
+// with a config lever, but its compat scanners read Cursor/Claude dirs, so
+// removing its own link would not reliably hide a custom; it config-toggles
+// customs too.
 func LinkToggleable(a Adapter) bool {
 	if _, ok := a.(SkillLinker); !ok {
 		return false
 	}
-	return nativeScanHarnesses[a.Harness()]
+	return nativeScanHarnesses[a.Harness()] && !configToggleCustoms[a.Harness()]
 }
 
 // RemoveCustomSkillLink removes name's managed link from one harness's
@@ -198,6 +201,17 @@ func (a *ClaudeAdapter) LinkSkill(name, target string) (LinkChange, error) {
 // ~/.cursor/skills.
 func (a *CursorAdapter) LinkSkill(name, target string) (LinkChange, error) {
 	return manageLink(a.home.CursorSkills(), name, target)
+}
+
+// LinkSkill implements SkillLinker: ~/.gemini/config/skills is the one
+// global skills dir Antigravity App, IDE, and CLI all read.
+func (a *AntigravityAdapter) LinkSkill(name, target string) (LinkChange, error) {
+	return manageLink(a.home.AntigravitySkills(), name, target)
+}
+
+// LinkSkill implements SkillLinker: Grok Build TUI reads ~/.grok/skills.
+func (a *GrokAdapter) LinkSkill(name, target string) (LinkChange, error) {
+	return manageLink(a.home.GrokSkills(), name, target)
 }
 
 // LinkSkill implements SkillLinker: the link is Bob's only path to custom
@@ -343,11 +357,20 @@ type SkillDir struct {
 // Claude code is the exception — a store link is its only discovery path,
 // so its links are load-bearing (and a missing target breaks them).
 var nativeScanHarnesses = map[Harness]bool{
-	OpenCode: true,
-	Pi:       true,
-	Codex:    true,
-	Cursor:   true,
-	Bob:      true,
+	OpenCode:    true,
+	Pi:          true,
+	Codex:       true,
+	Cursor:      true,
+	Bob:         true,
+	Antigravity: true,
+	Grok:        true,
+}
+
+// configToggleCustoms: native scanners that toggle customs through config
+// rather than the managed link. Grok's compat scanners read ~/.cursor and
+// ~/.claude skills by default, so link removal is not a reliable lever.
+var configToggleCustoms = map[Harness]bool{
+	Grok: true,
 }
 
 // SkillDirPath returns the skills directory fleet links through for h,
@@ -359,12 +382,14 @@ func SkillDirPath(p *paths.Paths, h Harness) string {
 // skillDirPaths maps each harness to its per-agent skills directory.
 func skillDirPaths(p *paths.Paths) map[Harness]string {
 	return map[Harness]string{
-		OpenCode: p.OpenCodeSkills(),
-		Pi:       p.PiSkills(),
-		Codex:    p.CodexSkills(),
-		Claude:   p.ClaudeSkills(),
-		Cursor:   p.CursorSkills(),
-		Bob:      p.BobSkills(),
+		OpenCode:    p.OpenCodeSkills(),
+		Pi:          p.PiSkills(),
+		Codex:       p.CodexSkills(),
+		Claude:      p.ClaudeSkills(),
+		Cursor:      p.CursorSkills(),
+		Bob:         p.BobSkills(),
+		Antigravity: p.AntigravitySkills(),
+		Grok:        p.GrokSkills(),
 	}
 }
 

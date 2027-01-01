@@ -1,9 +1,10 @@
-// Package harness is fleet's one seam to the six supported harnesses
-// (opencode, pi, codex, claude code, Cursor, IBM Bob). Every adapter
-// implements the same interface: detect the harness by its config directory
-// and read per-skill enablement from the harness's own config. Tests build
-// fake homes in t.TempDir() and run through this seam; no adapter touches
-// the filesystem outside the injected home root.
+// Package harness is fleet's one seam to the supported harnesses
+// (opencode, pi, codex, claude code, Cursor/Grok Build desktop, IBM Bob,
+// Antigravity, Grok Build TUI). Every adapter implements the same interface:
+// detect the harness by its config directory and read per-skill enablement
+// from the harness's own config. Tests build fake homes in t.TempDir() and
+// run through this seam; no adapter touches the filesystem outside the
+// injected home root.
 package harness
 
 import "github.com/zzacong/fleet/internal/paths"
@@ -12,13 +13,40 @@ import "github.com/zzacong/fleet/internal/paths"
 type Harness string
 
 const (
-	OpenCode Harness = "opencode"
-	Pi       Harness = "pi"
-	Codex    Harness = "codex"
-	Claude   Harness = "claude"
-	Cursor   Harness = "cursor"
-	Bob      Harness = "bob"
+	OpenCode    Harness = "opencode"
+	Pi          Harness = "pi"
+	Codex       Harness = "codex"
+	Claude      Harness = "claude"
+	Cursor      Harness = "cursor"
+	Bob         Harness = "bob"
+	Antigravity Harness = "antigravity"
+	Grok        Harness = "grok"
 )
+
+// DisplayName is the human-facing product name for a harness. IDs stay
+// stable because they are state keys, CLI arguments, and JSON fields.
+func DisplayName(h Harness) string {
+	switch h {
+	case OpenCode:
+		return "OpenCode"
+	case Pi:
+		return "Pi"
+	case Codex:
+		return "Codex"
+	case Claude:
+		return "Claude Code"
+	case Cursor:
+		return "Grok Build (Cursor)"
+	case Bob:
+		return "IBM Bob"
+	case Antigravity:
+		return "Antigravity"
+	case Grok:
+		return "Grok Build TUI"
+	default:
+		return string(h)
+	}
+}
 
 // State is the per-skill enablement a harness's own config expresses.
 type State string
@@ -38,9 +66,8 @@ type ReadResult struct {
 	// States maps every requested skill name to its state.
 	States map[string]State
 	// Linked lists skill names with a link or directory in the harness's
-	// own skills dir. Populated by every link-based harness (opencode,
-	// codex, pi, claude code, Cursor, Bob); nil for a harness that reaches
-	// skills only through config.
+	// own skills dir. Populated by every link-based harness (all supported
+	// harnesses); nil for a harness that reaches skills only through config.
 	Linked []string
 	// Dialect is the legacy opencode config shape detected in the file:
 	// "v1" (a `permission` object), "v2" (a `permissions` array or
@@ -124,8 +151,9 @@ type Adapter interface {
 	// writes; it reports what the harness's own config expresses.
 	Read(names []string) (ReadResult, error)
 	// CanProject reports whether the adapter can write enablement into
-	// the harness's own config. Cursor and Bob have no per-skill disable
-	// mechanism; toggles for them are a no-op with a message.
+	// the harness's own config. Grok Build desktop (cursor) and Bob have
+	// no per-skill disable mechanism; toggles for them are a no-op with a
+	// message.
 	CanProject() bool
 	// Project projects desired enablement into the harness's config with
 	// a read-modify-write that preserves everything fleet doesn't own:
@@ -145,11 +173,13 @@ func All(p *paths.Paths) []Adapter {
 		NewClaude(p),
 		NewCursor(p),
 		NewBob(p),
+		NewAntigravity(p),
+		NewGrok(p),
 	}
 }
 
 // Installed returns the adapters whose harness is present on this machine,
-// in All's order. Most call sites want this subset, not all six.
+// in All's order. Most call sites want this subset, not all.
 func Installed(p *paths.Paths) []Adapter {
 	var out []Adapter
 	for _, a := range All(p) {

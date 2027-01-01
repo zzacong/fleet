@@ -111,10 +111,11 @@ func loadScanned(p *paths.Paths) (*skillindex.Index, error) {
 // collection dir (the fleet-home fallback's goes to the fleet home's
 // archived/), unlinks its managed link from every managed harness, drops
 // its state entries except a hidden harness's, and clears Claude's "off"
-// skillOverrides entry for it unless Claude is hidden.
+// skillOverrides entry and Grok's disabled entry for it unless that harness
+// is hidden.
 // It refuses a copy whose name shadows a canonical skill or whose target
 // already exists in archived/, before anything changes. Every step that can
-// fail on existing data — the state load and the Claude settings parse —
+// fail on existing data — the state load and the Claude/Grok config parse —
 // runs before the move, and a failed move removes any archived/ folder this
 // run created, so a refusal or a failed move leaves links and state as they
 // were. Sync is the caller's to run. The archive is one-way.
@@ -148,6 +149,13 @@ func Archive(p *paths.Paths, hit skillindex.Hit) (*ArchiveResult, error) {
 			return nil, err
 		}
 	}
+	grok := harness.NewGrok(p)
+	grokHidden := slices.Contains(hidden, string(harness.Grok))
+	if !grokHidden {
+		if err := grok.CheckDisabledConfig(); err != nil {
+			return nil, err
+		}
+	}
 
 	archivedDir := filepath.Join(filepath.Dir(hit.Home), "archived")
 	to := filepath.Join(archivedDir, name)
@@ -175,6 +183,11 @@ func Archive(p *paths.Paths, hit skillindex.Hit) (*ArchiveResult, error) {
 	}
 	if !claudeHidden {
 		if err := claude.RemoveOff(name); err != nil {
+			return nil, err
+		}
+	}
+	if !grokHidden {
+		if err := grok.RemoveDisabled(name); err != nil {
 			return nil, err
 		}
 	}
