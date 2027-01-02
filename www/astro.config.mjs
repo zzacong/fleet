@@ -1,21 +1,7 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
-const description =
-  "Fleet manages agent skills across OpenCode, Codex, Claude Code, Cursor and other AI coding harnesses from one state file, with toggles and sync.";
-
-const jsonLd = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Fleet",
-  url: "https://fleet.zzacong.com/",
-  description,
-  applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS, Linux, Windows",
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  sameAs: ["https://github.com/zzacong/fleet"],
-});
+import { description } from "./src/site.mjs";
 
 // https://astro.build/config
 // https://starlight.astro.build/reference/configuration/
@@ -53,6 +39,9 @@ export default defineConfig({
         },
       ],
       customCss: ["./src/styles/home.css"],
+      components: {
+        Head: "./src/components/Head.astro",
+      },
       head: [
         {
           tag: "meta",
@@ -78,16 +67,7 @@ export default defineConfig({
         },
         {
           tag: "meta",
-          attrs: { property: "og:type", content: "website" },
-        },
-        {
-          tag: "meta",
           attrs: { property: "og:locale", content: "en_US" },
-        },
-        {
-          tag: "script",
-          attrs: { type: "application/ld+json" },
-          content: jsonLd,
         },
       ],
     }),

@@ -1,0 +1,17 @@
+---
+import { jsonLd } from "../site.mjs";
+
+const { head } = Astro.locals.starlightRoute;
+const isHome = Astro.url.pathname === "/";
+---
+
+{
+  head.map(({ tag: Tag, attrs, content }) =>
+    isHome && Tag === "meta" && attrs?.property === "og:type" ? (
+      <Tag {...attrs} content="website" />
+    ) : (
+      <Tag {...attrs} set:html={content} />
+    ),
+  )
+}
+{isHome && <script type="application/ld+json" set:html={jsonLd} />}
