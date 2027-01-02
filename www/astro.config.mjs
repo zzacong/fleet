@@ -1,6 +1,8 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
+import { description } from "./src/site.mjs";
+
 // https://astro.build/config
 // https://starlight.astro.build/reference/configuration/
 export default defineConfig({
@@ -8,7 +10,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "Fleet",
-      description: "Fleet manages agent skills across AI coding agents.",
+      description,
       logo: {
         light: "./src/assets/fleet-logo-light.svg",
         dark: "./src/assets/fleet-logo-dark.svg",
@@ -37,6 +39,9 @@ export default defineConfig({
         },
       ],
       customCss: ["./src/styles/home.css"],
+      components: {
+        Head: "./src/components/Head.astro",
+      },
       head: [
         {
           tag: "meta",
@@ -62,10 +67,7 @@ export default defineConfig({
         },
         {
           tag: "meta",
-          attrs: {
-            name: "twitter:image",
-            content: "https://fleet.zzacong.com/og-image.png",
-          },
+          attrs: { property: "og:locale", content: "en_US" },
         },
       ],
     }),
