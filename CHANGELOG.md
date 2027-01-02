@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.8](https://github.com/zzacong/fleet/compare/v0.3.7...v0.3.8) (2027-01-01)
+
+
+### Features
+
+* **cli:** add Antigravity and Grok Build TUI harnesses ([#107](https://github.com/zzacong/fleet/issues/107)) ([b3b72f6](https://github.com/zzacong/fleet/commit/b3b72f6e33d0306124d4561b1393139de5f548ae))
+
 ## [0.3.7](https://github.com/zzacong/fleet/compare/v0.3.6...v0.3.7) (2026-12-01)
 
 
